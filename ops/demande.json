@@ -1,7 +1,5 @@
 {
-  "id": "2026-12-12-rattrapage-historique-cotes",
-  "description": "Rattraper l'historique des cotes (table cotes_hist, arrêtée au 25/10) ; ensuite il est mis à jour chaque jour par la collecte quotidienne. Aucun modèle n'est modifié.",
-  "etapes": [
-    {"action": "historique_cotes", "minutes": 80}
-  ]
+  "id": "2026-12-12-dashboard-comparatif-peloton",
+  "description": "Aucune opération sur les modèles ni sur les tables : la demande sert seulement à régénérer le dashboard (étape « Dashboard à jour » du workflow) pour afficher le comparatif du peloton et démarrer le suivi de R3 dès aujourd'hui.",
+  "etapes": []
 }
