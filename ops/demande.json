@@ -1,5 +1,5 @@
 {
-  "id": "2026-12-12-dashboard-lisibilite",
-  "description": "Aucune opération sur les modèles ni sur les tables : régénère le dashboard pour afficher le bandeau « lisibilité de la course » au-dessus du comparatif du peloton.",
+  "id": "2026-12-12-dashboard-lisibilite-ajustee",
+  "description": "Aucune opération sur les modèles ni sur les tables : régénère le dashboard avec le bandeau de lisibilité ajusté après vérification sur l'historique.",
   "etapes": []
 }

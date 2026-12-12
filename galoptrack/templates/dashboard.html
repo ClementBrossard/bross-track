@@ -3587,7 +3587,10 @@ function cmpRanks(hs, key, dir){
   return out;
 }
 /* Lisibilité de la course (test) : points de risque -> lisible / ouverte /
-   indécise. Mêmes règles que l'expérience « lisibilité » (profil.py). */
+   indécise. Mêmes règles que l'expérience « lisibilité » (profil.py), validées
+   sur 4 589 courses : le favori gagne 35 % des courses « lisibles » et 18 % des
+   « indécises ». Retirés après vérification (aucun effet ou effet inverse) :
+   « aucun meneur » et « peloton peu connu », gardés comme simples infos. */
 function lisibilite(r, live){
   const hs = r.horses.filter(h => h.model_prob!=null || h.tk_prob!=null);
   if(hs.length < 4) return null;
@@ -3611,13 +3614,15 @@ function lisibilite(r, live){
   const styles = r.horses.map(h => (h.tk_kpi||{}).pf_style_mean).filter(v => v!=null);
   const leaders = styles.filter(v => v < 0.25).length;
   if(styles.length >= 4){
-    if(leaders === 0) pts.push([1, 'aucun meneur habituel : train incertain, course tactique (souvent un sprint final)']);
+    if(leaders === 0) info.push('aucun meneur habituel : course tactique, souvent un sprint final (sur l\'historique, pas plus indécise)');
     else if(leaders >= 3) pts.push([1, `${leaders} meneurs habituels : bataille pour la tête, train probablement rapide, arrivée ouverte`]);
     else if(leaders === 1) info.push('un seul meneur habituel : il peut contrôler le train');
     else info.push('deux meneurs habituels : train normal à soutenu');
   }
   const known = r.horses.filter(h => ((h.tk_kpi||{}).pf_n || 0) >= 3).length;
-  if(known / r.horses.length < 0.6) pts.push([1, `peloton peu connu : ${known} chevaux sur ${r.horses.length} ont au moins 3 courses trackées`]);
+  // Sur l'historique, un peloton peu connu n'est pas plus indécis (souvent des courses de jeunes) :
+  // simple avertissement sur la fiabilité des modèles, sans point de risque.
+  if(known / r.horses.length < 0.6) info.push(`modèles moins fiables ici : ${known} chevaux sur ${r.horses.length} ont au moins 3 courses trackées`);
   if(r.horses.length >= 14) pts.push([1, `grand peloton (${r.horses.length} partants) : plus de risque de trafic`]);
   const score = pts.reduce((a, p) => a + p[0], 0);
   const lvl = score >= 4 ? 2 : (score >= 2 ? 1 : 0);
@@ -3633,7 +3638,7 @@ function lisibiliteHtml(r, live){
   const una = L.unanimes.length ? `Dans le top 3 des trois pronostics : ${L.unanimes.map(h => '<b>' + (h.npart ?? '') + ' ' + esc(h.nom) + '</b>').join(', ')}.` : '';
   return `<div style="margin:30px 0 4px;padding:12px 16px;border-left:5px solid ${col};background:${bg};border-radius:4px;">
       <div style="font-weight:700;font-size:15px;color:${col};">${lab} <span style="font-size:11px;background:var(--gold);color:var(--paper);padding:1px 6px;border-radius:3px;vertical-align:middle;margin-left:6px;">TEST</span>
-        <span style="font-weight:400;font-size:12px;color:var(--ink-soft);margin-left:8px;">points de risque : ${L.score}</span></div>
+        <span style="font-weight:400;font-size:12px;color:var(--ink-soft);margin-left:8px;">points de risque : ${L.score} · sur l'historique, le favori gagne ${['35','29','18'][L.lvl]} % de ces courses</span></div>
       <ul style="margin:6px 0 0;padding-left:18px;font-size:12.5px;">${L.pts.map(p => `<li>${esc(p[1])}${p[0] > 1 ? ' <b>(+2)</b>' : ''}</li>`).join('') || '<li>pronostics concordants, favori marqué, scénario de course clair</li>'}
         ${L.info.map(t => `<li style="color:var(--ink-soft);">${esc(t)}</li>`).join('')}</ul>
       ${una ? `<div style="font-size:12.5px;margin-top:4px;">${una}</div>` : ''}
