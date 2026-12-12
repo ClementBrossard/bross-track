@@ -3601,7 +3601,25 @@ function comparatifHtml(r, live){
   const nTop = h => [rM, rV, rT].filter(x => x[h.nom] && x[h.nom] <= 3).length;
   const sorted = [...hs].sort((a,b)=> nTop(b)-nTop(a) || (b.model_prob||0)-(a.model_prob||0));
   const leaders = hs.filter(h => (h.tk_kpi||{}).pf_style_mean!=null && h.tk_kpi.pf_style_mean < 0.25).length;
-  const badge = (on, l, title) => `<span title="${title}" style="display:inline-block;width:17px;height:17px;line-height:17px;text-align:center;border-radius:50%;font-size:10px;font-weight:700;margin-right:2px;${on?'background:var(--green);color:var(--paper);':'background:#ece6d4;color:var(--ink-soft);'}">${l}</span>`;
+  const rk = (v, title) => `<span title="${title} : ${v ? v+(v===1?'er':'e') : 'inconnu'}" style="display:inline-block;min-width:19px;height:19px;line-height:19px;padding:0 3px;text-align:center;border-radius:10px;font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:700;margin-right:3px;${v && v<=3?'background:var(--green);color:var(--paper);':'background:#ece6d4;color:var(--ink-soft);'}">${v ?? '·'}</span>`;
+  const hist = liveHist[r.id] || null;
+  const mvTag = (x) => {
+    if(x==null) return '<span style="color:var(--line);">—</span>';
+    if(x <= 0.70) return '<span title="cote −30 % ou plus" style="color:var(--good);font-weight:700;">très joué</span>';
+    if(x <= 0.87) return '<span title="cote −13 à −30 %" style="color:var(--good);">joué</span>';
+    if(x >= 1.4) return '<span title="cote +40 % ou plus" style="color:var(--red);font-weight:700;">très lâché</span>';
+    if(x >= 1.15) return '<span title="cote +15 à +40 %" style="color:var(--red);">lâché</span>';
+    return '<span style="color:var(--ink-soft);">stable</span>';
+  };
+  // mouvement sur les `min` dernières minutes : cote live / dernier relevé d'au moins `min` minutes
+  const mvLast = (h, min) => {
+    const lc = live && live[String(h.npart)], pts = hist && hist[String(h.npart)];
+    if(!lc || !pts || !pts.length) return null;
+    const lim = Date.now() - min * 60000;
+    let ref = null;
+    pts.forEach(([ts, c]) => { if(ts <= lim && c) ref = c; });
+    return ref ? lc / ref : null;
+  };
   const mvCell = h => {
     const lc = live && live[String(h.npart)], m = h.cote;
     if(!lc || !m) return '';
@@ -3622,25 +3640,30 @@ function comparatifHtml(r, live){
     return `<tr class="cmp-row" data-cmp="${i}" style="cursor:pointer;border-bottom:1px solid var(--line);">
       <td style="padding:5px 6px;font-family:'JetBrains Mono',monospace;font-weight:700;color:var(--ink-soft);">${h.npart ?? '—'}</td>
       <td style="padding:5px 6px;font-weight:600;font-size:12.5px;white-space:nowrap;">${esc(h.nom)}</td>
-      <td style="padding:5px 6px;white-space:nowrap;">${badge(rM[h.nom]<=3,'M','top 3 du marché (cote '+(live&&live[String(h.npart)]?'live':'du matin')+')')}${badge(rV[h.nom]<=3,'V','top 3 de la v9 (production)')}${badge(rT[h.nom]<=3,'T','top 3 du modèle tracking')}</td>
+      <td style="padding:5px 6px;white-space:nowrap;">${rk(rM[h.nom],'rang dans le marché (cote '+(live&&live[String(h.npart)]?'live':'du matin')+')')}${rk(rV[h.nom],'rang dans la v9 (production)')}${rk(rT[h.nom],'rang dans le modèle tracking')}</td>
       <td style="padding:5px 6px;text-align:right;font-family:'JetBrains Mono',monospace;font-size:12px;white-space:nowrap;">${cote(h) ? cote(h).toFixed(1) : '—'} ${mvCell(h)}</td>
+      <td style="padding:5px 6px;font-size:11px;white-space:nowrap;">${mvTag(mvLast(h, 15))}</td>
+      <td style="padding:5px 6px;font-size:11px;white-space:nowrap;">${mvTag(mvLast(h, 5))}</td>
       <td style="padding:5px 6px;font-size:11px;color:var(--ink-soft);">${cmpStyle(k.pf_style_mean)}</td>
       ${cells}
     </tr>
-    <tr class="cmp-detail" id="cmpDetail-${i}" style="display:none;"><td colspan="${5 + CMP_KPIS.length}" style="padding:10px 14px;background:#f3eee1;">${cmpDetailHtml(h, ranks, n, rM, rV, rT, leaders, esc)}</td></tr>`;
+    <tr class="cmp-detail" id="cmpDetail-${i}" style="display:none;"><td colspan="${7 + CMP_KPIS.length}" style="padding:10px 14px;background:#f3eee1;">${cmpDetailHtml(h, ranks, n, rM, rV, rT, leaders, esc)}</td></tr>`;
   }).join('');
   return `<div style="font-family:'Barlow Condensed',sans-serif;font-size:16px;font-weight:700;color:var(--green);margin:30px 0 6px;text-transform:uppercase;letter-spacing:.3px;">
       Comparatif du peloton <span style="font-size:11px;background:var(--gold);color:var(--paper);padding:2px 6px;border-radius:3px;vertical-align:middle;">TEST</span></div>
     <p class="count">Chaque case est colorée selon le rang du cheval <b>dans cette course</b> : <span style="background:rgba(47,110,74,.7);color:var(--paper);padding:0 5px;">meilleur du peloton</span>
       … <span style="background:rgba(168,64,44,.65);color:var(--paper);padding:0 5px;">moins bon</span> ; gris = repère sans bon ou mauvais sens ; « · » = inconnu.
-      M / V / T : dans le top 3 du marché, de la v9, du modèle tracking. ▼ joué / ▲ lâché depuis le matin (cote live).
+      Rangs : place du cheval dans le marché (cote live), la v9 et le modèle tracking (en vert : top 3). ▼ joué / ▲ lâché depuis le matin ;
+      15 min / 5 min : mouvement de la cote live par rapport au relevé d'il y a 15 / 5 minutes (relevés toutes les 5 min environ ; « — » : pas encore de relevé assez ancien).
       Survole un en-tête pour sa définition ; <b>clique sur un cheval</b> pour ce qu'il a en plus et en moins. ${leaders} meneur(s) habituel(s) dans le peloton.</p>
     <div style="overflow-x:auto;"><table style="border-collapse:collapse;background:var(--paper);border:1px solid var(--line);font-size:12px;min-width:100%;">
       <thead><tr style="background:var(--green);text-align:left;">
         <th style="padding:6px;font-size:11px;color:var(--paper);vertical-align:bottom;">N°</th>
         <th style="padding:6px;font-size:11px;color:var(--paper);vertical-align:bottom;">Cheval</th>
-        <th style="padding:6px;font-size:11px;color:var(--paper);vertical-align:bottom;">Top 3</th>
-        <th style="padding:6px;font-size:11px;color:var(--paper);vertical-align:bottom;text-align:right;">Cote</th>
+        <th style="padding:6px;font-size:11px;color:var(--paper);vertical-align:bottom;">Rangs<div style="font-size:9.5px;font-weight:400;opacity:.85;">marché · v9 · tracking</div></th>
+        <th style="padding:6px;font-size:11px;color:var(--paper);vertical-align:bottom;text-align:right;">Cote<div style="font-size:9.5px;font-weight:400;opacity:.85;">vs matin</div></th>
+        <th style="padding:6px;font-size:11px;color:var(--paper);vertical-align:bottom;">15 min</th>
+        <th style="padding:6px;font-size:11px;color:var(--paper);vertical-align:bottom;">5 min</th>
         <th style="padding:6px;font-size:11px;color:var(--paper);vertical-align:bottom;">Style</th>
         ${head}
       </tr></thead><tbody>${rows}</tbody></table></div>`;
@@ -3782,7 +3805,8 @@ function renderModele(){
    ========================================================= */
 
 let liveOddsTimer = null;
-const liveCotes = {};   // id de course -> {n°: cote du moment}
+const liveCotes = {};
+const liveHist = {};    // id de course -> {n°: [[horodatage ms, cote], ...]} (relevés du jour)   // id de course -> {n°: cote du moment}
 
 function bindModelRows(el, r){
   el.querySelectorAll('.modele-row').forEach(row=>{
@@ -3796,6 +3820,7 @@ function applyLiveToModel(r, data){
   (data.partants || []).forEach(p => { if(p.cote && !p.non_partant) live[String(p.num)] = p.cote; });
   if(!Object.keys(live).length) return;
   liveCotes[r.id] = live;
+  if(data.historique) liveHist[r.id] = data.historique;
   const tb = document.getElementById('modelTbody');
   if(!tb) return;
   const horses = r.horses.filter(h => h.model_prob !== undefined && h.model_prob !== null)
