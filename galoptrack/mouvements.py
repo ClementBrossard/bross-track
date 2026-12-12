@@ -190,7 +190,9 @@ def run_mouvements(storage):
 
 def run_viabilite(storage):
     """Bilan de viabilité des paris : mouvements de cotes (historique, relevés
-    5 min, suivi R1 / R2) puis modèles v9 et tracking contre la cote."""
+    5 min, suivi R1 / R2 / R3), modèles v9 et tracking contre la cote, puis
+    concordance des trois pronostics (marché, v9, tracking)."""
     from . import profil
     out = run_mouvements(storage)
-    return out + "\n\n" + profil.run_valeur(storage)
+    d = profil.valeur_frame(storage)      # modèles entraînés une seule fois
+    return "\n\n".join([out, profil.run_valeur(storage, d), profil.run_concordance(storage, d)])

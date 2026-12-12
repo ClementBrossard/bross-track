@@ -1176,13 +1176,11 @@ def _loglik(x, col):
     return float(np.log(w[col].clip(1e-6)).mean()) if len(w) else np.nan
 
 
-def run_valeur(storage):
-    """Cheval par cheval, probabilité du modèle contre probabilité de la cote
-    (30 min avant le départ). Poids marché / v9 / Profil appris sur la première
-    moitié des courses de test (A), tout est vérifié sur la seconde (B) avec des
-    seuils fixés d'avance (aucune règle choisie sur B). Lecture seule."""
-    from sklearn.linear_model import LogisticRegression
-    from .experiment import FOLDS, _attach_hist_odds, _attach_payouts, _publish
+def valeur_frame(storage):
+    """Courses de test (jamais vues par les modèles) avec les scores v9 et
+    Profil, la cote 30 min avant (cote_ref), la cote au départ (cote) et les
+    vrais rapports (pay_g, pay_p)."""
+    from .experiment import FOLDS, _attach_hist_odds, _attach_payouts
     from .features import FEATURES
     from .train import load_feature_frame
 
@@ -1196,6 +1194,18 @@ def run_valeur(storage):
         e = np.exp(d[m] - d.groupby('race_id')[m].transform('max'))
         d['x_' + m] = np.log((e / e.groupby(d['race_id']).transform('sum')).clip(1e-4))
     d['x_mkt'] = np.log(d['mkr_prob'].clip(1e-4))
+    return d
+
+
+def run_valeur(storage, d=None):
+    """Cheval par cheval, probabilité du modèle contre probabilité de la cote
+    (30 min avant le départ). Poids marché / v9 / Profil appris sur la première
+    moitié des courses de test (A), tout est vérifié sur la seconde (B) avec des
+    seuils fixés d'avance (aucune règle choisie sur B). Lecture seule."""
+    from sklearn.linear_model import LogisticRegression
+    from .experiment import _publish
+
+    d = (valeur_frame(storage) if d is None else d).copy()
     dates = sorted(d['date'].unique())
     mid = dates[len(dates) // 2]
     A, B = d[d['date'] < mid].copy(), d[d['date'] >= mid].copy()
@@ -1255,4 +1265,69 @@ def run_valeur(storage):
                 md.append(f"| {name} | {thr} | {lab} | {bets(B, m)} |")
     md += ["", "Lecture : une ligne n'est intéressante que si elle est positive avec plusieurs centaines de paris, "
            "et meilleure que la même ligne sans Profil. Prélèvement PMU : environ 15 % en simple gagnant.", ""]
+    return _publish(md)
+
+
+# ── Expérience « concordance » : marché, v9 et tracking d'accord ? ──────────
+
+def run_concordance(storage, d=None):
+    """Un cheval dans le top 3 des trois pronostics (cote 30 min avant, v9,
+    modèle tracking) gagne-t-il assez souvent pour payer, en particulier quand
+    il est joué dans les dernières minutes ? Vrais rapports, deux périodes."""
+    from .experiment import _publish
+    d = (valeur_frame(storage) if d is None else d).copy()
+    g = d.groupby('race_id')
+    d['r_mkt'] = g['cote_ref'].rank(method='first')
+    d['r_v9'] = g['v9'].rank(ascending=False, method='first')
+    d['r_tk'] = g['Profil'].rank(ascending=False, method='first')
+    d['n_top3'] = (d['r_mkt'] <= 3).astype(int) + (d['r_v9'] <= 3).astype(int) + (d['r_tk'] <= 3).astype(int)
+    d['all_top1'] = (d['r_mkt'] == 1) & (d['r_v9'] == 1) & (d['r_tk'] == 1)
+    mv = d['cote'].where(d['cote'] > 1) / d['cote_ref']
+    d['mv'] = pd.cut(mv, [0, 0.70, 0.87, 1.15, np.inf],
+                     labels=['très joué (−30 % ou plus)', 'joué (−13 à −30 %)', 'stable', 'lâché'])
+    dates = sorted(d['date'].unique())
+    mid = dates[len(dates) // 2]
+
+    def st(x):
+        if len(x) < 30:
+            return "— | — | — | — | —"
+        return (f"{len(x)} | {(x['pa_num'] == 1).mean():.0%} | {(x['pay_p'] > 0).mean():.0%} | "
+                f"**{(x['pay_g'].mean() - 1) * 100:+.1f} €** | {(x['pay_p'].mean() - 1) * 100:+.1f} €")
+
+    def two(x):
+        return f"{st(x[x['date'] < mid])} | {st(x[x['date'] >= mid])}"
+
+    head = ("| | A : paris | A : % gagnants | A : % placés | A : gagnant | A : placé | B : paris | B : % gagnants "
+            "| B : % placés | B : gagnant | B : placé |")
+    sep = "|---|" + "---:|" * 10
+    md = ["# Concordance des pronostics : marché, v9 et modèle tracking", "",
+          f"{d['race_id'].nunique()} courses de plat de test (jamais vues par les modèles), "
+          f"du {dates[0]} au {dates[-1]}. Marché = classement des cotes **30 min avant**. "
+          f"Période A : avant {mid} ; période B : à partir de {mid}. Gain pour **100 € misés** (1 € par "
+          "cheval), vrais rapports finaux.", "",
+          "## 1. Dans combien des trois top 3 le cheval figure-t-il ?", "", head, sep]
+    for k in (3, 2, 1, 0):
+        md.append(f"| dans {k} top 3 sur 3 | {two(d[d['n_top3'] == k])} |")
+    md.append(f"| n°1 des trois pronostics | {two(d[d['all_top1']])} |")
+    md.append(f"| tous les chevaux (repère) | {two(d)} |")
+
+    c3 = d[d['n_top3'] == 3]
+    md += ["", "## 2. Top 3 des trois pronostics, selon le mouvement des 30 dernières minutes", "",
+           "Mouvement = cote au départ / cote 30 min avant (jouer suppose de le faire à la dernière minute).", "",
+           head, sep]
+    for m in d['mv'].cat.categories:
+        md.append(f"| {m} | {two(c3[c3['mv'] == m])} |")
+    md += ["", "Même chose pour comparaison : chevaux dans le top 3 du marché **seulement** (pas dans celui "
+           "des deux modèles).", "", head, sep]
+    c1 = d[(d['r_mkt'] <= 3) & (d['r_v9'] > 3) & (d['r_tk'] > 3)]
+    for m in d['mv'].cat.categories:
+        md.append(f"| {m} | {two(c1[c1['mv'] == m])} |")
+
+    md += ["", "## 3. Top 3 des trois pronostics, par tranche de cote 30 min avant", "", head, sep]
+    for lo, hi, lab in ((0, 3, 'cote < 3'), (3, 5, '3 à 5'), (5, 8, '5 à 8'), (8, 1e9, '8 et plus')):
+        x = c3[(c3['cote_ref'] >= lo) & (c3['cote_ref'] < hi)]
+        md.append(f"| {lab} | {two(x)} |")
+    md += ["", "Lecture : un cheval « qui passe souvent » n'est un bon pari que si le gain est positif, sur les "
+           "deux périodes, avec plusieurs centaines de paris. Prélèvement PMU : environ 15 % en gagnant, "
+           "plus en placé.", ""]
     return _publish(md)
