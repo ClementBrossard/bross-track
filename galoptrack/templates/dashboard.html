@@ -3611,17 +3611,24 @@ function comparatifHtml(r, live){
     if(x >= 1.15) return '<span title="cote +15 à +40 %" style="color:var(--red);">lâché</span>';
     return '<span style="color:var(--ink-soft);">stable</span>';
   };
-  // mouvement sur les `min` dernières minutes : cote live / dernier relevé d'au moins `min` minutes
+  // mouvement sur les `min` dernières minutes, compté depuis le dernier relevé de la
+  // course (les relevés s'arrêtent après le départ : le résultat reste figé sur les
+  // dernières minutes avant le départ, au lieu de tout passer en « stable »)
+  let lastTs = 0;
+  if(hist) Object.values(hist).forEach(pts => pts.forEach(([ts]) => { if(ts > lastTs) lastTs = ts; }));
+  const anchor = lastTs ? Math.min(Date.now(), lastTs) : Date.now();
   const mvLast = (h, min) => {
     const lc = live && live[String(h.npart)], pts = hist && hist[String(h.npart)];
     if(!lc || !pts || !pts.length) return null;
-    const lim = Date.now() - min * 60000;
+    const lim = anchor - min * 60000;
     let ref = null;
     pts.forEach(([ts, c]) => { if(ts <= lim && c) ref = c; });
     return ref ? lc / ref : null;
   };
+  // cote « du matin » : premier relevé du jour (sinon la cote gardée à la génération du dashboard)
+  const morning = h => { const pts = hist && hist[String(h.npart)]; return (pts && pts.length && pts[0][1]) || h.cote; };
   const mvCell = h => {
-    const lc = live && live[String(h.npart)], m = h.cote;
+    const lc = live && live[String(h.npart)], m = morning(h);
     if(!lc || !m) return '';
     const x = lc / m;
     if(x <= 0.70) return '<span title="très joué depuis le matin" style="color:var(--good);font-weight:700;">▼▼</span>';
@@ -3653,8 +3660,8 @@ function comparatifHtml(r, live){
       Comparatif du peloton <span style="font-size:11px;background:var(--gold);color:var(--paper);padding:2px 6px;border-radius:3px;vertical-align:middle;">TEST</span></div>
     <p class="count">Chaque case est colorée selon le rang du cheval <b>dans cette course</b> : <span style="background:rgba(47,110,74,.7);color:var(--paper);padding:0 5px;">meilleur du peloton</span>
       … <span style="background:rgba(168,64,44,.65);color:var(--paper);padding:0 5px;">moins bon</span> ; gris = repère sans bon ou mauvais sens ; « · » = inconnu.
-      Rangs : place du cheval dans le marché (cote live), la v9 et le modèle tracking (en vert : top 3). ▼ joué / ▲ lâché depuis le matin ;
-      15 min / 5 min : mouvement de la cote live par rapport au relevé d'il y a 15 / 5 minutes (relevés toutes les 5 min environ ; « — » : pas encore de relevé assez ancien).
+      Rangs : place du cheval dans le marché (cote live), la v9 et le modèle tracking (en vert : top 3). ▼ joué / ▲ lâché depuis le premier relevé du matin ;
+      15 min / 5 min : mouvement de la cote sur les 15 / 5 dernières minutes avant le dernier relevé — figé sur les dernières minutes avant le départ une fois la course partie (relevés toutes les 5 min environ ; « — » : pas encore de relevé assez ancien).
       Survole un en-tête pour sa définition ; <b>clique sur un cheval</b> pour ce qu'il a en plus et en moins. ${leaders} meneur(s) habituel(s) dans le peloton.</p>
     <div style="overflow-x:auto;"><table style="border-collapse:collapse;background:var(--paper);border:1px solid var(--line);font-size:12px;min-width:100%;">
       <thead><tr style="background:var(--green);text-align:left;">

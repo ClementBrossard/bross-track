@@ -1,5 +1,5 @@
 {
-  "id": "2026-12-12-dashboard-boutons-direct",
-  "description": "Aucune opération sur les modèles ni sur les tables : régénère le dashboard pour afficher les boutons « direct Equidia » et « course sur pmu.fr ».",
+  "id": "2026-12-12-dashboard-mouvements-figes",
+  "description": "Aucune opération sur les modèles ni sur les tables : régénère le dashboard pour que les mouvements 15 / 5 min et depuis le matin restent affichés une fois la course partie.",
   "etapes": []
 }
