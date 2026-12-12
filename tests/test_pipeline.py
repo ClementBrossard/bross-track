@@ -316,6 +316,8 @@ def test_daily_backup_slot_skips_when_already_done(tmp_path, monkeypatch, capsys
                         {'days': {}, 'written': {}, 'errors': []})
     monkeypatch.setattr(cli.dashboard, 'build', lambda *a, **k: ('<html><body></body></html>', {'races_today': 0}))
     monkeypatch.setattr(cli, '_publish_with_health', lambda *a, **k: None)
+    hist = []   # mise à jour quotidienne de l'historique des cotes (pas de réseau ici)
+    monkeypatch.setattr(cli.cotes_hist, 'run', lambda st_, max_minutes: hist.append(max_minutes) or 'ok')
 
     class A:  # arguments de la ligne de commande
         if_needed = True
@@ -328,6 +330,7 @@ def test_daily_backup_slot_skips_when_already_done(tmp_path, monkeypatch, capsys
     A.if_needed = False
     cli.cmd_daily(st, A)                      # lancement manuel -> toujours exécuté
     assert len(calls) == 2
+    assert hist == [cli.COTES_HIST_DAILY_MIN] * 2
 
 
 def test_health_alerts_when_daily_did_not_run(tmp_path, raw):
@@ -735,6 +738,16 @@ def test_paper_strategies(tmp_path):
     assert s['jours'] == 1 and s['regles']['R2']['paris'] == 1 and s['regles']['R2']['roi'] == 1050.0
     # relevé trop ancien avant le départ : course non évaluée
     assert paper.race_bets({'chevaux': {}}, [[depart - 90 * 60_000, {'1': 2.0}]], depart) is None
+    # R3 : seulement si la proba du modèle tracking est gardée ; cheval coté 5 à 10
+    # que marché + tracking voient au-dessus de sa cote (n°3, cote 30 min 6)
+    assert not [b for b in res['paris'] if b['regle'] == 'R3']
+    prono = {'chevaux': {'1': {'nom': 'A', 'prob': 30, 'rang': 1, 'tk': 10.0},
+                         '2': {'nom': 'B', 'prob': 20, 'rang': 2, 'tk': 5.0},
+                         '3': {'nom': 'C', 'prob': 10, 'rang': 3, 'tk': 70.0},
+                         '4': {'nom': 'D', 'prob': 5, 'rang': 4, 'tk': 3.0}}}
+    r3 = [b for b in paper.race_bets(prono, rel, depart) if b['regle'] == 'R3']
+    assert [b['num'] for b in r3] == [3] and r3[0]['proba'] * r3[0]['cote30'] >= paper.R3_EV
+    assert 'R3' in paper.summary(st)['regles']
 
 
 def test_profil_features_use_only_the_past(built):
