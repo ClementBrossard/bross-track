@@ -1098,6 +1098,13 @@ LABEL_FR_TK = {
 }
 
 
+# Indicateurs envoyés au dashboard pour le « Comparatif du peloton » (valeurs
+# brutes ; le classement dans la course et les couleurs sont faits dans la page).
+KPI_EXPORT = ['elo', 'pf_figpa_wmean', 'pf_fig_best3', 'pf_fig_trend', 'pf_close_wmean', 'pf_fig_at_level',
+              'pf_class_gap', 'op_perf_vs_exp', 'pf_fig_dist', 'pf_going_gap', 'jt_escape', 'jt_plusvalue',
+              'pd_vs_field', 'cd_bias', 'pf_style_mean', 'pf_days_last', 'pf_n', 'pf_gene_rate']
+
+
 def train_and_save(storage):
     """Entraîne le modèle Profil sur tout l'historique de plat et l'enregistre
     dans model_profil/ (n'écrit rien dans model/ : la production ne change pas)."""
@@ -1164,6 +1171,7 @@ def score_today(races_list, fdf, booster, calib):
                             'n': int(row['pf_n']) if pd.notna(row.get('pf_n')) else 0,
                             'classe': _r(row.get('pf_class_gap')), 'jk_sort': _r(row.get('jt_escape_vs_field'), 3),
                             'jk_pv': _r(row.get('jt_plusvalue_vs_field'), 2)}
+        horse['tk_kpi'] = {k: _r(row.get(k), 3) for k in KPI_EXPORT}
         n += 1
     return n
 
