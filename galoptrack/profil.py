@@ -1356,10 +1356,10 @@ def lisibilite_scores(d):
         crit['aucun_unanime'] = int(not (set(oM[:3]) & set(oV[:3]) & set(oT[:3])))
         st = g['pf_style_mean'].dropna()
         lead = int((st < 0.25).sum())
-        crit['train'] = int(len(st) >= 4 and (lead == 0 or lead >= 3))
-        crit['peu_connu'] = int((g['pf_n'].fillna(0) >= 3).mean() < 0.6)
+        crit['train'] = int(len(st) >= 4 and lead >= 3)
+        crit['peu_connu'] = int((g['pf_n'].fillna(0) >= 3).mean() < 0.6)   # info seulement (effet inverse)
         crit['grand_peloton'] = int(len(g) >= 14)
-        pts = sum(crit.values())
+        pts = sum(v for k, v in crit.items() if k != 'peu_connu')
         w = g[g['pa_num'] == 1]
         win = w['nom'].iloc[0] if len(w) else None
         rows.append({'race_id': rid, 'date': int(g['date'].iloc[0]), 'pts': pts,
@@ -1400,7 +1400,7 @@ def run_lisibilite(storage, d=None):
             md.append(f"| {lab} — {per} | {st(x[x['niveau'] == k])} |")
     md += ["", "## 2. Chaque critère seul (oui / non)", "", *head]
     for c, lab in (('favori_faible', 'favori peu marqué'), ('n1_differents', 'n°1 différents'),
-                   ('aucun_unanime', 'aucun cheval unanime'), ('train', 'train : 0 ou 3+ meneurs'),
+                   ('aucun_unanime', 'aucun cheval unanime'), ('train', 'train : 3+ meneurs'),
                    ('peu_connu', 'peloton peu connu'), ('grand_peloton', '14 partants et plus')):
         md.append(f"| {lab} : oui | {st(L[L[c] > 0])} |")
         md.append(f"| {lab} : non | {st(L[L[c] == 0])} |")
