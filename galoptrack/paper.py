@@ -13,7 +13,13 @@ Règles (issues de l'expérience « strategie » du 31/10/2026, non prouvées) :
   R2 « outsider joué validé par le modèle » : cote 30 min entre 12 et 30,
      cote 2 min <= 74 % de la cote 30 min, cheval dans le top 3 du modèle.
 Probabilité combinée : poids appris sur 2025-2026 (marché 1,21, modèle 0,03,
-mouvement 1,31), ramenée à 100 % sur la course."""
+mouvement 1,31), ramenée à 100 % sur la course.
+
+  R3 « valeur modèle tracking, cote 5 à 10 » (expérience « viabilité » du
+     12/12/2026, non prouvée) : probabilité combinée marché + modèle tracking
+     (poids marché 1,16, tracking 0,24) x cote 30 min >= 1,1 et cote 30 min
+     entre 5 et 10. Suivie à partir du jour où les pronostics gardent la
+     probabilité du modèle tracking."""
 
 import json
 import math
@@ -23,8 +29,10 @@ from . import live
 REGLES = {
     'R1': "Valeur dernière minute (marché + modèle + mouvement × cote ≥ 1,8, cote ≤ 10)",
     'R2': "Outsider (cote 12-30) joué (−26 % ou plus) et dans le top 3 du modèle",
+    'R3': "Valeur modèle tracking (marché + tracking × cote ≥ 1,1, cote 30 min entre 5 et 10)",
 }
 W_MKT, W_MOD, W_MV = 1.21, 0.03, 1.31
+W3_MKT, W3_TK, R3_EV = 1.16, 0.24, 1.1
 MIN_30, MIN_2 = 30 * 60_000, 2 * 60_000
 MAX_AGE = 15 * 60_000   # un relevé plus vieux que ça avant l'instant visé : inutilisable
 
@@ -49,7 +57,8 @@ def save_pronos(storage, races_list, day):
         hs.sort(key=lambda h: -h['model_prob'])
         out[f"R{r['rnum']}C{r['num']}"] = {
             'hippo': r['hippo'], 'heure': r.get('heure'),
-            'chevaux': {str(h['npart']): {'nom': h['nom'], 'prob': h['model_prob'], 'rang': i + 1}
+            'chevaux': {str(h['npart']): {'nom': h['nom'], 'prob': h['model_prob'], 'rang': i + 1,
+                                          'tk': h.get('tk_prob')}
                         for i, h in enumerate(hs)}}
     if out:
         storage.write_bytes(pronos_key(day), json.dumps(out, ensure_ascii=False).encode('utf-8'),
@@ -96,7 +105,29 @@ def race_bets(prono, releves, depart):
             bets.append({**base, 'regle': 'R1', 'proba': round(p, 4)})
         if 12 <= c30[n] < 30 and c2[n] <= 0.74 * c30[n] and ch['rang'] <= 3:
             bets.append({**base, 'regle': 'R2', 'proba': round(p, 4)})
+    bets += _r3_bets(prono, c30, c2, nums, inv)
     return bets
+
+
+def _r3_bets(prono, c30, c2, nums, inv):
+    """R3 : marché (cote 30 min) + modèle tracking ; rien si la course n'a pas
+    la probabilité du modèle tracking (pronostics d'avant son ajout)."""
+    tk = {n: prono['chevaux'][n].get('tk') for n in nums}
+    if any(v is None or v <= 0 for v in tk.values()):
+        return []
+    st = sum(tk.values())
+    util = {n: W3_MKT * math.log(max(1 / c30[n] / inv, 1e-4)) + W3_TK * math.log(max(tk[n] / st, 1e-4))
+            for n in nums}
+    m = max(util.values())
+    tot = sum(math.exp(u - m) for u in util.values())
+    out = []
+    for n in nums:
+        p = math.exp(util[n] - m) / tot
+        if 5 <= c30[n] <= 10 and p * c30[n] >= R3_EV:
+            ch = prono['chevaux'][n]
+            out.append({'num': int(n), 'nom': ch['nom'], 'cote30': c30[n], 'cote2': c2[n],
+                        'rang_modele': ch['rang'], 'regle': 'R3', 'proba': round(p, 4)})
+    return out
 
 
 def _payouts(rapports, day):

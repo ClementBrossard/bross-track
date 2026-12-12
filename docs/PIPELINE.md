@@ -152,3 +152,16 @@ s'affiche sous celui du modèle en production et son détail SHAP (probabilité,
 cote live si disponible, proba marché, écart, rang en production, chiffre de
 vitesse, principales raisons) ; un badge signale un n°1 différent de la
 production.
+
+### Historique des cotes et suivi des stratégies
+
+La table `cotes_hist` (cote ~30 min avant le départ et cote au départ des
+courses de plat) est mise à jour **chaque jour** par la collecte quotidienne
+(15 minutes au plus ; un retard se rattrape sur plusieurs jours). Rattrapage
+plus long : action `historique_cotes` (champ `minutes`) dans
+`ops/demande.json`, ou workflow « Pipeline — historique des cotes ».
+
+Suivi « pour de faux » (onglet Suivi stratégies) : R1, R2 et, depuis le
+12/12/2026, **R3** (cote 30 min entre 5 et 10, marché + modèle tracking ×
+cote ≥ 1,1). Les pronostics du jour gardent pour cela la probabilité du
+modèle tracking. Bilan complet : expérience `viabilite`.

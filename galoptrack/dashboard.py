@@ -607,11 +607,6 @@ def build(storage, day=None, with_today=True):
     if version:
         booster, calib, backtest, _ = model_store.load_version(storage, version)
         stats['horses_scored'] = score_today(races_list, labels_array, booster, calib, fdf=fdf_plat)
-        if with_today:
-            try:   # pronostics gardés pour le suivi des stratégies (paper.py)
-                stats['pronos_courses'] = paper.save_pronos(storage, races_list, config.yyyymmdd(day))
-            except Exception:
-                log.exception("Pronostics du jour non sauvegardés (dashboard non affecté)")
         meta = model_meta(version, booster.feature_name())
     else:
         log.warning("Aucun modèle en production (model/current.json absent) : onglet Modèle vide")
@@ -631,6 +626,12 @@ def build(storage, day=None, with_today=True):
             stats['horses_scored_tracking'] = profil.score_today(plat, fdf_plat, tk_booster, tk_calib)
     except Exception:
         log.exception("Modèle tracking : courses du jour non notées (dashboard non affecté)")
+
+    if version and with_today:
+        try:   # pronostics (production + tracking) gardés pour le suivi des stratégies (paper.py)
+            stats['pronos_courses'] = paper.save_pronos(storage, races_list, config.yyyymmdd(day))
+        except Exception:
+            log.exception("Pronostics du jour non sauvegardés (dashboard non affecté)")
 
     output = {'labels': labels_array, 'races': races_list}
     if tk_meta:

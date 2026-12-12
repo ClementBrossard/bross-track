@@ -116,6 +116,9 @@ def cmd_dashboard(storage, args):
 
 
 DAILY_MARKER = 'logs/daily_last.json'
+# Mise à jour quotidienne de l'historique des cotes : quelques minutes pour
+# les 3 jours collectés ; un retard se rattrape sur plusieurs jours.
+COTES_HIST_DAILY_MIN = 15
 
 
 def cmd_daily(storage, args):
@@ -137,6 +140,10 @@ def cmd_daily(storage, args):
                 print(f"Suivi stratégies {res['jour']} : {len(res['paris'])} paris sur {res['courses_evaluees']} courses")
     except Exception as e:
         print(f"Suivi stratégies en échec : {e}")
+    try:   # historique des cotes (30 min avant / départ) des courses de plat collectées
+        print(cotes_hist.run(storage, max_minutes=COTES_HIST_DAILY_MIN))
+    except Exception as e:
+        print(f"Historique des cotes en échec : {e}")
     storage.write_bytes(DAILY_MARKER, json.dumps({
         'day': today_i, 'finished_at': config.now_paris().isoformat(timespec='seconds')}).encode('utf-8'),
         content_type='application/json')
@@ -217,6 +224,16 @@ def cmd_train_profil(storage, args):
     from . import profil
     meta = profil.train_and_save(storage)
     print(json.dumps({k: meta[k] for k in ('trained_at', 'metrics')}, indent=1, default=str))
+
+
+def cmd_experiment_viabilite(storage, args):
+    from . import mouvements
+    print(mouvements.run_viabilite(storage))
+
+
+def cmd_experiment_mouvements(storage, args):
+    from . import mouvements
+    print(mouvements.run_mouvements(storage))
 
 
 def cmd_experiment_valeur(storage, args):
@@ -318,7 +335,8 @@ def run_ops(storage, demande):
     """Exécute une demande d'opérations (ops/demande.json), une seule fois :
     la trace est gardée dans logs/ops/<id>.json. Étapes : renommer (de, vers),
     entrainer (production true/false), mettre_en_production (version),
-    entrainer_profil (modèle tracking à part, section du dashboard)."""
+    entrainer_profil (modèle tracking à part, section du dashboard),
+    historique_cotes (minutes : rattrapage de la table cotes_hist)."""
     done_key = f"logs/ops/{demande['id']}.json"
     if storage.exists(done_key):
         print(f"Demande {demande['id']} déjà exécutée : rien à faire.")
@@ -343,6 +361,9 @@ def run_ops(storage, demande):
             meta = profil.train_and_save(storage)
             m = meta['metrics']
             journal.append(f"entrainer_profil : modèle tracking enregistré (top 3 {m.get('top3_in_top3') or 0:.3f} / 3)")
+        elif a == 'historique_cotes':
+            out = cotes_hist.run(storage, max_minutes=int(e.get('minutes', 80)))
+            journal.append(f"historique_cotes : {out}")
         elif a == 'mettre_en_production':
             if e['version'] not in model_store.list_versions(storage):
                 raise SystemExit(f"Version inconnue : {e['version']}")
@@ -438,6 +459,10 @@ def main(argv=None):
         .set_defaults(func=cmd_experiment_troncons)
     sub.add_parser('train-profil', help="entraîne le modèle tracking (à part, model_profil/ ; la production ne change pas)") \
         .set_defaults(func=cmd_train_profil)
+    sub.add_parser('experiment-viabilite', help="viabilité des paris : mouvements de cotes + modèles contre la cote (n'écrit rien)") \
+        .set_defaults(func=cmd_experiment_viabilite)
+    sub.add_parser('experiment-mouvements', help="mouvements de cotes (historique + relevés 5 min) contre les vrais rapports (n'écrit rien)") \
+        .set_defaults(func=cmd_experiment_mouvements)
     sub.add_parser('experiment-valeur', help="valeur : v9 / Profil contre la cote, outsiders sous-cotés, vrais rapports (n'écrit rien)") \
         .set_defaults(func=cmd_experiment_valeur)
     sub.add_parser('experiment-profil', help="modèle Profil à part : tracking seul, chiffres de vitesse, gênes, scénario (n'écrit rien)") \
