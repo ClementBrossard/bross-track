@@ -1,5 +1,7 @@
 {
-  "id": "2026-12-12-dashboard-comparatif-peloton",
-  "description": "Aucune opération sur les modèles ni sur les tables : la demande sert seulement à régénérer le dashboard (étape « Dashboard à jour » du workflow) pour afficher le comparatif du peloton et démarrer le suivi de R3 dès aujourd'hui.",
-  "etapes": []
+  "id": "2026-12-12-v9_2-en-production",
+  "description": "Mettre la v9_2 (même recette que la v9, réentraînée le 01/12/2026 avec les données de novembre) en production à la place de la v9. Retour arrière : mettre_en_production v9.",
+  "etapes": [
+    {"action": "mettre_en_production", "version": "v9_2"}
+  ]
 }
