@@ -219,6 +219,11 @@ def cmd_train_profil(storage, args):
     print(json.dumps({k: meta[k] for k in ('trained_at', 'metrics')}, indent=1, default=str))
 
 
+def cmd_experiment_viabilite(storage, args):
+    from . import mouvements
+    print(mouvements.run_viabilite(storage))
+
+
 def cmd_experiment_mouvements(storage, args):
     from . import mouvements
     print(mouvements.run_mouvements(storage))
@@ -443,6 +448,8 @@ def main(argv=None):
         .set_defaults(func=cmd_experiment_troncons)
     sub.add_parser('train-profil', help="entraîne le modèle tracking (à part, model_profil/ ; la production ne change pas)") \
         .set_defaults(func=cmd_train_profil)
+    sub.add_parser('experiment-viabilite', help="viabilité des paris : mouvements de cotes + modèles contre la cote (n'écrit rien)") \
+        .set_defaults(func=cmd_experiment_viabilite)
     sub.add_parser('experiment-mouvements', help="mouvements de cotes (historique + relevés 5 min) contre les vrais rapports (n'écrit rien)") \
         .set_defaults(func=cmd_experiment_mouvements)
     sub.add_parser('experiment-valeur', help="valeur : v9 / Profil contre la cote, outsiders sous-cotés, vrais rapports (n'écrit rien)") \

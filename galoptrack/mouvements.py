@@ -186,3 +186,11 @@ def run_mouvements(storage):
     md += _live(storage, pay)
     md += _paper(storage)
     return _publish(md)
+
+
+def run_viabilite(storage):
+    """Bilan de viabilité des paris : mouvements de cotes (historique, relevés
+    5 min, suivi R1 / R2) puis modèles v9 et tracking contre la cote."""
+    from . import profil
+    out = run_mouvements(storage)
+    return out + "\n\n" + profil.run_valeur(storage)
