@@ -829,6 +829,8 @@ def test_profil_scores_today_races(built):
         assert abs(sum(h['tk_prob'] for h in r['horses']) - 100) < 0.1
         assert sorted(h['tk_rank'] for h in r['horses']) == list(range(1, len(r['horses']) + 1))
         assert all(h['tk_why'] for h in r['horses'])
+        # comparatif du peloton : indicateurs bruts envoyés au dashboard
+        assert all(set(h['tk_kpi']) == set(profil.KPI_EXPORT) for h in r['horses'])
 
 
 def test_profil_features_have_french_labels():

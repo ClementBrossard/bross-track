@@ -3542,6 +3542,144 @@ function trackingSectionHtml(r, live){
     </table>`;
 }
 
+/* =========================================================
+   COMPARATIF DU PELOTON (test) : chaque indicateur classé dans la course,
+   en couleur (vert = parmi les meilleurs du peloton, rouge = parmi les
+   moins bons), consensus des trois pronostics, et au clic ce que le cheval
+   a en plus / en moins.
+   ========================================================= */
+const CMP_KPIS = [
+  {k:'elo', lab:'Elo', grp:'Niveau', dir:1, f:v=>v.toFixed(0)},
+  {k:'pf_figpa_wmean', lab:'Chiffre moyen', grp:'Niveau', dir:1, f:v=>(v>0?'+':'')+v.toFixed(1)+' km/h', help:'vitesse moyenne récente vs normale du parcours, corrigée du terrain et du rythme'},
+  {k:'pf_fig_best3', lab:'Meilleur chiffre', grp:'Niveau', dir:1, f:v=>(v>0?'+':'')+v.toFixed(1)+' km/h', help:'meilleur des 3 dernières courses trackées'},
+  {k:'pf_fig_at_level', lab:'Chiffre à ce niveau', grp:'Niveau', dir:1, f:v=>(v>0?'+':'')+v.toFixed(1)+' km/h', help:'dans des courses au moins aussi dotées que celle du jour'},
+  {k:'op_perf_vs_exp', lab:'Bat le niveau attendu', grp:'Niveau', dir:1, f:v=>(v>0?'+':'')+v.toFixed(1)+' km/h', help:'son chiffre vs le niveau des pelotons affrontés'},
+  {k:'pf_class_gap', lab:'Classe du jour', grp:'Forme', dir:-1, f:v=>{const x=Math.exp(v); return Math.abs(v)<0.1?'même niveau':(v<0?'descend (×'+x.toFixed(2)+')':'monte (×'+x.toFixed(2)+')');}, help:'allocation du jour vs ses courses récentes', s:v=>Math.abs(v)<0.1?'=':(v<0?'↓':'↑')+'×'+Math.exp(v).toFixed(2)},
+  {k:'pf_fig_trend', lab:'Tendance', grp:'Forme', dir:1, f:v=>(v>0?'+':'')+v.toFixed(1)+' km/h', help:'dernier chiffre vs les précédents'},
+  {k:'pf_close_wmean', lab:'Finish', grp:'Forme', dir:1, f:v=>(v>0?'+':'')+v.toFixed(1)+' km/h', help:'vitesse sur les 600 derniers mètres vs normale'},
+  {k:'pf_fig_dist', lab:'Sur la distance', grp:'Aptitudes', dir:1, f:v=>(v>0?'+':'')+v.toFixed(1)+' km/h'},
+  {k:'pf_going_gap', lab:'Terrain', grp:'Aptitudes', dir:1, f:v=>(v>0?'+':'')+v.toFixed(1), help:'niveau sur ce terrain vs son niveau général'},
+  {k:'cd_bias', lab:'Corde', grp:'Aptitudes', dir:1, f:v=>(v>0?'+':'')+v.toFixed(2), help:'biais de corde du parcours pour sa position'},
+  {k:'jt_escape', lab:'Jockey : sort du paquet', grp:'Jockey', dir:1, f:v=>(v>0?'+':'')+(v*100).toFixed(0)+' % du peloton'},
+  {k:'jt_plusvalue', lab:'Jockey : plus-value', grp:'Jockey', dir:1, f:v=>(v>0?'+':'')+v.toFixed(2)+' km/h'},
+  {k:'pd_vs_field', lab:'Poids vs peloton', grp:'Repères', dir:0, f:v=>(v>0?'+':'')+v.toFixed(1)+' kg'},
+  {k:'pf_days_last', lab:'Jours depuis', grp:'Repères', dir:0, f:v=>v.toFixed(0)+' j'},
+  {k:'pf_n', lab:'Courses trackées', grp:'Repères', dir:0, f:v=>v.toFixed(0)},
+];
+function cmpStyle(v){ return v==null ? '—' : (v<0.25 ? 'meneur' : (v<0.6 ? 'placé' : 'finisseur')); }
+function cmpColor(p){
+  if(p==null) return 'transparent';
+  if(p>=0.5) return `rgba(47,110,74,${((p-0.5)*2*0.75).toFixed(2)})`;
+  return `rgba(168,64,44,${((0.5-p)*2*0.7).toFixed(2)})`;
+}
+function cmpRanks(hs, key, dir){
+  // rang dans le peloton -> p dans [0,1], 1 = le meilleur (selon le sens dir)
+  const vals = hs.map(h => (h.tk_kpi||{})[key]).filter(v => v!=null);
+  const out = {};
+  if(vals.length < 2 || !dir) return out;
+  hs.forEach(h=>{
+    const v = (h.tk_kpi||{})[key];
+    if(v==null) return;
+    const better = vals.filter(x => dir>0 ? x < v : x > v).length;
+    const equal = vals.filter(x => x === v).length - 1;
+    out[h.nom] = (better + equal/2) / (vals.length - 1);
+  });
+  return out;
+}
+function comparatifHtml(r, live){
+  const hs = r.horses.filter(h => h.tk_kpi);
+  if(!hs.length) return '';
+  const esc = t => String(t ?? '').replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const cote = h => (live && live[String(h.npart)]) || h.cote || null;
+  const rankOf = (arr, getter, asc) => {
+    const s = arr.filter(h => getter(h)!=null).sort((a,b)=> asc ? getter(a)-getter(b) : getter(b)-getter(a));
+    return Object.fromEntries(s.map((h,i)=>[h.nom, i+1]));
+  };
+  const rM = rankOf(hs, cote, true), rV = rankOf(hs, h=>h.model_prob, false), rT = rankOf(hs, h=>h.tk_prob, false);
+  const ranks = Object.fromEntries(CMP_KPIS.map(c => [c.k, cmpRanks(hs, c.k, c.dir)]));
+  const n = hs.length;
+  const nTop = h => [rM, rV, rT].filter(x => x[h.nom] && x[h.nom] <= 3).length;
+  const sorted = [...hs].sort((a,b)=> nTop(b)-nTop(a) || (b.model_prob||0)-(a.model_prob||0));
+  const leaders = hs.filter(h => (h.tk_kpi||{}).pf_style_mean!=null && h.tk_kpi.pf_style_mean < 0.25).length;
+  const badge = (on, l, title) => `<span title="${title}" style="display:inline-block;width:17px;height:17px;line-height:17px;text-align:center;border-radius:50%;font-size:10px;font-weight:700;margin-right:2px;${on?'background:var(--green);color:var(--paper);':'background:#ece6d4;color:var(--ink-soft);'}">${l}</span>`;
+  const mvCell = h => {
+    const lc = live && live[String(h.npart)], m = h.cote;
+    if(!lc || !m) return '';
+    const x = lc / m;
+    if(x <= 0.70) return '<span title="très joué depuis le matin" style="color:var(--good);font-weight:700;">▼▼</span>';
+    if(x <= 0.87) return '<span title="joué depuis le matin" style="color:var(--good);">▼</span>';
+    if(x >= 1.4) return '<span title="très lâché depuis le matin" style="color:var(--red);font-weight:700;">▲▲</span>';
+    if(x >= 1.15) return '<span title="lâché depuis le matin" style="color:var(--red);">▲</span>';
+    return '<span style="color:var(--ink-soft);">=</span>';
+  };
+  const head = CMP_KPIS.map(c => `<th title="${esc(c.help||c.lab)}" style="padding:6px 4px;font-size:10.5px;color:var(--paper);writing-mode:vertical-rl;transform:rotate(180deg);height:118px;vertical-align:bottom;white-space:nowrap;">${c.lab}</th>`).join('');
+  const rows = sorted.map((h, i) => {
+    const k = h.tk_kpi || {};
+    const cells = CMP_KPIS.map(c => {
+      const v = k[c.k], p = (ranks[c.k]||{})[h.nom];
+      return `<td title="${esc(c.lab)} : ${v==null?'inconnu':esc(c.f(v))}" style="padding:5px 3px;text-align:center;font-family:'JetBrains Mono',monospace;font-size:10.5px;background:${cmpColor(p)};border-left:1px solid var(--paper);white-space:nowrap;">${v==null?'·':esc(c.s ? c.s(v) : c.f(v)).replace(/ (km\/h|kg|j|% du peloton)$/,'')}</td>`;
+    }).join('');
+    return `<tr class="cmp-row" data-cmp="${i}" style="cursor:pointer;border-bottom:1px solid var(--line);">
+      <td style="padding:5px 6px;font-family:'JetBrains Mono',monospace;font-weight:700;color:var(--ink-soft);">${h.npart ?? '—'}</td>
+      <td style="padding:5px 6px;font-weight:600;font-size:12.5px;white-space:nowrap;">${esc(h.nom)}</td>
+      <td style="padding:5px 6px;white-space:nowrap;">${badge(rM[h.nom]<=3,'M','top 3 du marché (cote '+(live&&live[String(h.npart)]?'live':'du matin')+')')}${badge(rV[h.nom]<=3,'V','top 3 de la v9 (production)')}${badge(rT[h.nom]<=3,'T','top 3 du modèle tracking')}</td>
+      <td style="padding:5px 6px;text-align:right;font-family:'JetBrains Mono',monospace;font-size:12px;white-space:nowrap;">${cote(h) ? cote(h).toFixed(1) : '—'} ${mvCell(h)}</td>
+      <td style="padding:5px 6px;font-size:11px;color:var(--ink-soft);">${cmpStyle(k.pf_style_mean)}</td>
+      ${cells}
+    </tr>
+    <tr class="cmp-detail" id="cmpDetail-${i}" style="display:none;"><td colspan="${5 + CMP_KPIS.length}" style="padding:10px 14px;background:#f3eee1;">${cmpDetailHtml(h, ranks, n, rM, rV, rT, leaders, esc)}</td></tr>`;
+  }).join('');
+  return `<div style="font-family:'Barlow Condensed',sans-serif;font-size:16px;font-weight:700;color:var(--green);margin:30px 0 6px;text-transform:uppercase;letter-spacing:.3px;">
+      Comparatif du peloton <span style="font-size:11px;background:var(--gold);color:var(--paper);padding:2px 6px;border-radius:3px;vertical-align:middle;">TEST</span></div>
+    <p class="count">Chaque case est colorée selon le rang du cheval <b>dans cette course</b> : <span style="background:rgba(47,110,74,.7);color:var(--paper);padding:0 5px;">meilleur du peloton</span>
+      … <span style="background:rgba(168,64,44,.65);color:var(--paper);padding:0 5px;">moins bon</span> ; gris = repère sans bon ou mauvais sens ; « · » = inconnu.
+      M / V / T : dans le top 3 du marché, de la v9, du modèle tracking. ▼ joué / ▲ lâché depuis le matin (cote live).
+      Survole un en-tête pour sa définition ; <b>clique sur un cheval</b> pour ce qu'il a en plus et en moins. ${leaders} meneur(s) habituel(s) dans le peloton.</p>
+    <div style="overflow-x:auto;"><table style="border-collapse:collapse;background:var(--paper);border:1px solid var(--line);font-size:12px;min-width:100%;">
+      <thead><tr style="background:var(--green);text-align:left;">
+        <th style="padding:6px;font-size:11px;color:var(--paper);vertical-align:bottom;">N°</th>
+        <th style="padding:6px;font-size:11px;color:var(--paper);vertical-align:bottom;">Cheval</th>
+        <th style="padding:6px;font-size:11px;color:var(--paper);vertical-align:bottom;">Top 3</th>
+        <th style="padding:6px;font-size:11px;color:var(--paper);vertical-align:bottom;text-align:right;">Cote</th>
+        <th style="padding:6px;font-size:11px;color:var(--paper);vertical-align:bottom;">Style</th>
+        ${head}
+      </tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+function cmpDetailHtml(h, ranks, n, rM, rV, rT, leaders, esc){
+  const k = h.tk_kpi || {};
+  const items = CMP_KPIS.filter(c => c.dir && k[c.k]!=null && (ranks[c.k]||{})[h.nom]!=null)
+    .map(c => ({c, p: ranks[c.k][h.nom], v: k[c.k]}));
+  const pos = p => Math.round((1 - p) * (n - 1)) + 1;
+  const line = (x, good) => `<li style="margin:2px 0;"><b style="color:${good?'var(--good)':'var(--red)'};">${good?'+':'−'}</b> ${esc(x.c.lab)} : <b>${esc(x.c.f(x.v))}</b>
+      <span style="color:var(--ink-soft);">(${pos(x.p)}${pos(x.p)===1?'er':'e'} sur ${n})</span></li>`;
+  const plus = items.filter(x => x.p >= 0.6).sort((a,b)=>b.p-a.p).slice(0,4);
+  const moins = items.filter(x => x.p <= 0.4).sort((a,b)=>a.p-b.p).slice(0,4);
+  const st = cmpStyle(k.pf_style_mean);
+  const others = leaders - (k.pf_style_mean!=null && k.pf_style_mean < 0.25 ? 1 : 0);
+  const scen = st==='meneur' ? (others ? `meneur, avec ${others} autre(s) meneur(s) : la tête risque d'être disputée` : 'meneur, seul meneur habituel : il pourrait dicter le train')
+             : st==='finisseur' ? (leaders>=2 ? `finisseur, ${leaders} meneurs dans le peloton : train probablement rapide, plutôt favorable` : 'finisseur, peu de meneurs : train possiblement lent, moins favorable')
+             : st==='placé' ? 'court placé' : 'style inconnu';
+  const ranksTxt = `marché ${rM[h.nom] ?? '—'}e · v9 ${rV[h.nom] ?? '—'}e · tracking ${rT[h.nom] ?? '—'}e`;
+  return `<div style="display:flex;gap:28px;flex-wrap:wrap;font-size:12.5px;">
+      <div style="min-width:240px;"><div style="font-weight:700;margin-bottom:4px;">Ce qu'il a en plus</div><ul style="margin:0;padding-left:16px;list-style:none;">${plus.map(x=>line(x,true)).join('') || '<li style="color:var(--ink-soft);">rien de net face à ce peloton</li>'}</ul></div>
+      <div style="min-width:240px;"><div style="font-weight:700;margin-bottom:4px;">Ce qu'il a en moins</div><ul style="margin:0;padding-left:16px;list-style:none;">${moins.map(x=>line(x,false)).join('') || '<li style="color:var(--ink-soft);">pas de point faible net</li>'}</ul></div>
+      <div style="min-width:220px;"><div style="font-weight:700;margin-bottom:4px;">Repères</div>
+        <div>Classements : ${ranksTxt}</div><div>Scénario : ${scen}</div>
+        <div>Base : ${k.pf_n ?? 0} course(s) trackée(s)${(k.pf_n||0) < 3 ? ' — <b>peu fiable</b>' : ''}</div></div>
+    </div>`;
+}
+function renderComparatif(r, live){
+  const el = document.getElementById('comparatifSection');
+  if(!el) return;
+  const open = [...el.querySelectorAll('.cmp-detail')].filter(x => x.style.display !== 'none').map(x => x.id);
+  el.innerHTML = comparatifHtml(r, live);
+  open.forEach(id => { const d = document.getElementById(id); if(d) d.style.display = 'table-row'; });
+  el.querySelectorAll('.cmp-row').forEach(row => row.addEventListener('click', ()=>{
+    const d = document.getElementById('cmpDetail-' + row.dataset.cmp);
+    if(d) d.style.display = d.style.display === 'none' ? 'table-row' : 'none';
+  }));
+}
+
 function renderTrackingSection(r, live){
   const el = document.getElementById('trackingSection');
   if(!el) return;
@@ -3617,8 +3755,10 @@ function renderModele(){
     </div>
     <div id="shapDetail">${shapPanels}</div>
     <div id="trackingSection"></div>
+    <div id="comparatifSection"></div>
   `;
   renderTrackingSection(r, liveCotes[r.id]);
+  renderComparatif(r, liveCotes[r.id]);
 
   // Clic sur une ligne du tableau ou sur un nom dans le détail SHAP : fiche du cheval
   bindModelRows(container, r);
@@ -3663,6 +3803,7 @@ function applyLiveToModel(r, data){
   tb.innerHTML = modelRowsHtml(horses, live);
   bindModelRows(tb, r);
   renderTrackingSection(r, live);
+  renderComparatif(r, live);
 }
 let raceResultTimer = null;
 
