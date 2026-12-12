@@ -3691,6 +3691,22 @@ function cmpDetailHtml(h, ranks, n, rM, rV, rT, leaders, esc){
         <div>Base : ${k.pf_n ?? 0} course(s) trackée(s)${(k.pf_n||0) < 3 ? ' — <b>peu fiable</b>' : ''}</div></div>
     </div>`;
 }
+/* Liens vers la course en direct : le direct Equidia (vidéo sous droits, non
+   intégrable : il s'ouvre dans l'appli Equidia ou un nouvel onglet) et la page
+   de la course sur pmu.fr (fiche, direct, replay). */
+const EQUIDIA_LIVE_URL = 'https://www.equidia.fr/live';
+function liveLinksHtml(r){
+  if(!r || !r.today) return '';
+  const d = String(r.date);
+  const pmu = `https://www.pmu.fr/turf/${d.slice(6,8)}${d.slice(4,6)}${d.slice(0,4)}/R${r.rnum}/C${r.num}`;
+  const btn = (href, txt, bg) => `<a href="${href}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:10px 16px;margin:0 10px 10px 0;border-radius:6px;background:${bg};color:var(--paper);font-weight:700;font-size:13.5px;text-decoration:none;">${txt}</a>`;
+  return `<div style="margin:26px 0 10px;">
+      ${btn(EQUIDIA_LIVE_URL, '▶ Voir la course en direct sur Equidia', 'var(--green)')}
+      ${btn(pmu, 'Course sur pmu.fr (direct, replay)', 'var(--gold)')}
+      <p class="count" style="margin-top:2px;">S'ouvre dans l'appli ou un nouvel onglet (la vidéo Equidia ne peut pas être intégrée ici). Sur iPad : écran partagé pour garder le dashboard à côté.</p>
+    </div>`;
+}
+
 function renderComparatif(r, live){
   const el = document.getElementById('comparatifSection');
   if(!el) return;
@@ -3779,6 +3795,7 @@ function renderModele(){
     <div id="shapDetail">${shapPanels}</div>
     <div id="trackingSection"></div>
     <div id="comparatifSection"></div>
+    ${liveLinksHtml(r)}
   `;
   renderTrackingSection(r, liveCotes[r.id]);
   renderComparatif(r, liveCotes[r.id]);

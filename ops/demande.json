@@ -1,5 +1,5 @@
 {
-  "id": "2026-12-12-dashboard-rangs-mouvements",
-  "description": "Aucune opération sur les modèles ni sur les tables : régénère le dashboard pour afficher les rangs et les mouvements 15 / 5 min du comparatif du peloton.",
+  "id": "2026-12-12-dashboard-boutons-direct",
+  "description": "Aucune opération sur les modèles ni sur les tables : régénère le dashboard pour afficher les boutons « direct Equidia » et « course sur pmu.fr ».",
   "etapes": []
 }
