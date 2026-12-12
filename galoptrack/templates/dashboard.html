@@ -3586,6 +3586,60 @@ function cmpRanks(hs, key, dir){
   });
   return out;
 }
+/* Lisibilité de la course (test) : points de risque -> lisible / ouverte /
+   indécise. Mêmes règles que l'expérience « lisibilité » (profil.py). */
+function lisibilite(r, live){
+  const hs = r.horses.filter(h => h.model_prob!=null || h.tk_prob!=null);
+  if(hs.length < 4) return null;
+  const cote = h => (live && live[String(h.npart)]) || h.cote || null;
+  const withC = hs.filter(h => cote(h));
+  const inv = withC.reduce((a, h) => a + 1 / cote(h), 0);
+  const pm = h => cote(h) ? 1 / cote(h) / inv : 0;
+  const order = (get, asc) => hs.filter(h => get(h)!=null).sort((a,b)=> asc ? get(a)-get(b) : get(b)-get(a)).map(h => h.nom);
+  const oM = order(cote, true), oV = order(h=>h.model_prob, false), oT = order(h=>h.tk_prob, false);
+  const pts = [], info = [];
+  const fav = withC.length ? Math.max(...withC.map(pm)) : null;
+  if(fav!=null && fav < 0.16){ pts.push([2, `pas de favori net : le favori du marché n'est qu'à ${(fav*100).toFixed(0)} %`]); }
+  else if(fav!=null && fav < 0.22){ pts.push([1, `favori peu marqué (${(fav*100).toFixed(0)} % selon la cote)`]); }
+  const firsts = new Set([oM[0], oV[0], oT[0]].filter(Boolean));
+  if(firsts.size >= 3) pts.push([2, 'le marché, la v9 et le modèle tracking ont chacun un n°1 différent']);
+  else if(firsts.size === 2) pts.push([1, 'les trois pronostics ne s\'accordent pas sur le n°1']);
+  const top3 = o => new Set(o.slice(0, 3));
+  const [tM, tV, tT] = [top3(oM), top3(oV), top3(oT)];
+  const unanimes = [...tM].filter(n => tV.has(n) && tT.has(n));
+  if(oM.length && oV.length && oT.length && !unanimes.length) pts.push([1, 'aucun cheval dans le top 3 des trois pronostics']);
+  const styles = r.horses.map(h => (h.tk_kpi||{}).pf_style_mean).filter(v => v!=null);
+  const leaders = styles.filter(v => v < 0.25).length;
+  if(styles.length >= 4){
+    if(leaders === 0) pts.push([1, 'aucun meneur habituel : train incertain, course tactique (souvent un sprint final)']);
+    else if(leaders >= 3) pts.push([1, `${leaders} meneurs habituels : bataille pour la tête, train probablement rapide, arrivée ouverte`]);
+    else if(leaders === 1) info.push('un seul meneur habituel : il peut contrôler le train');
+    else info.push('deux meneurs habituels : train normal à soutenu');
+  }
+  const known = r.horses.filter(h => ((h.tk_kpi||{}).pf_n || 0) >= 3).length;
+  if(known / r.horses.length < 0.6) pts.push([1, `peloton peu connu : ${known} chevaux sur ${r.horses.length} ont au moins 3 courses trackées`]);
+  if(r.horses.length >= 14) pts.push([1, `grand peloton (${r.horses.length} partants) : plus de risque de trafic`]);
+  const score = pts.reduce((a, p) => a + p[0], 0);
+  const lvl = score >= 4 ? 2 : (score >= 2 ? 1 : 0);
+  return {score, lvl, pts, info, unanimes: hs.filter(h => unanimes.includes(h.nom))};
+}
+function lisibiliteHtml(r, live){
+  const L = lisibilite(r, live);
+  if(!L) return '';
+  const esc = t => String(t ?? '').replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const lab = ['Course lisible', 'Course ouverte', '⚠ Course indécise — prudence, pas de décision franche'][L.lvl];
+  const col = ['var(--good)', 'var(--gold)', 'var(--red)'][L.lvl];
+  const bg = ['rgba(47,110,74,.10)', 'rgba(184,132,31,.12)', 'rgba(168,64,44,.12)'][L.lvl];
+  const una = L.unanimes.length ? `Dans le top 3 des trois pronostics : ${L.unanimes.map(h => '<b>' + (h.npart ?? '') + ' ' + esc(h.nom) + '</b>').join(', ')}.` : '';
+  return `<div style="margin:30px 0 4px;padding:12px 16px;border-left:5px solid ${col};background:${bg};border-radius:4px;">
+      <div style="font-weight:700;font-size:15px;color:${col};">${lab} <span style="font-size:11px;background:var(--gold);color:var(--paper);padding:1px 6px;border-radius:3px;vertical-align:middle;margin-left:6px;">TEST</span>
+        <span style="font-weight:400;font-size:12px;color:var(--ink-soft);margin-left:8px;">points de risque : ${L.score}</span></div>
+      <ul style="margin:6px 0 0;padding-left:18px;font-size:12.5px;">${L.pts.map(p => `<li>${esc(p[1])}${p[0] > 1 ? ' <b>(+2)</b>' : ''}</li>`).join('') || '<li>pronostics concordants, favori marqué, scénario de course clair</li>'}
+        ${L.info.map(t => `<li style="color:var(--ink-soft);">${esc(t)}</li>`).join('')}</ul>
+      ${una ? `<div style="font-size:12.5px;margin-top:4px;">${una}</div>` : ''}
+    </div>`;
+}
+
 function comparatifHtml(r, live){
   const hs = r.horses.filter(h => h.tk_kpi);
   if(!hs.length) return '';
@@ -3656,7 +3710,7 @@ function comparatifHtml(r, live){
     </tr>
     <tr class="cmp-detail" id="cmpDetail-${i}" style="display:none;"><td colspan="${7 + CMP_KPIS.length}" style="padding:10px 14px;background:#f3eee1;">${cmpDetailHtml(h, ranks, n, rM, rV, rT, leaders, esc)}</td></tr>`;
   }).join('');
-  return `<div style="font-family:'Barlow Condensed',sans-serif;font-size:16px;font-weight:700;color:var(--green);margin:30px 0 6px;text-transform:uppercase;letter-spacing:.3px;">
+  return lisibiliteHtml(r, live) + `<div style="font-family:'Barlow Condensed',sans-serif;font-size:16px;font-weight:700;color:var(--green);margin:18px 0 6px;text-transform:uppercase;letter-spacing:.3px;">
       Comparatif du peloton <span style="font-size:11px;background:var(--gold);color:var(--paper);padding:2px 6px;border-radius:3px;vertical-align:middle;">TEST</span></div>
     <p class="count">Chaque case est colorée selon le rang du cheval <b>dans cette course</b> : <span style="background:rgba(47,110,74,.7);color:var(--paper);padding:0 5px;">meilleur du peloton</span>
       … <span style="background:rgba(168,64,44,.65);color:var(--paper);padding:0 5px;">moins bon</span> ; gris = repère sans bon ou mauvais sens ; « · » = inconnu.
