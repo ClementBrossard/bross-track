@@ -1331,3 +1331,82 @@ def run_concordance(storage, d=None):
            "deux périodes, avec plusieurs centaines de paris. Prélèvement PMU : environ 15 % en gagnant, "
            "plus en placé.", ""]
     return _publish(md)
+
+
+# ── Expérience « lisibilité » : les courses classées indécises le sont-elles ? ──
+# Mêmes règles que le bandeau du dashboard (lisibilite() dans dashboard.html).
+
+def lisibilite_scores(d):
+    """Par course : points de risque, niveau (0 lisible, 1 ouverte, 2 indécise)
+    et chaque critère. d : sortie de valeur_frame (cote 30 min avant = marché)."""
+    rows = []
+    for rid, g in d.groupby('race_id', sort=False):
+        g = g[g['cote_ref'] > 1]
+        if len(g) < 4:
+            continue
+        pm = (1 / g['cote_ref']) / (1 / g['cote_ref']).sum()
+        fav = float(pm.max())
+        oM = list(g.sort_values('cote_ref')['nom'])
+        oV = list(g.sort_values('v9', ascending=False)['nom'])
+        oT = list(g.sort_values('Profil', ascending=False)['nom'])
+        pts, crit = 0, {}
+        crit['favori_faible'] = 2 if fav < 0.16 else (1 if fav < 0.22 else 0)
+        n1 = len({oM[0], oV[0], oT[0]})
+        crit['n1_differents'] = 2 if n1 >= 3 else (1 if n1 == 2 else 0)
+        crit['aucun_unanime'] = int(not (set(oM[:3]) & set(oV[:3]) & set(oT[:3])))
+        st = g['pf_style_mean'].dropna()
+        lead = int((st < 0.25).sum())
+        crit['train'] = int(len(st) >= 4 and (lead == 0 or lead >= 3))
+        crit['peu_connu'] = int((g['pf_n'].fillna(0) >= 3).mean() < 0.6)
+        crit['grand_peloton'] = int(len(g) >= 14)
+        pts = sum(crit.values())
+        w = g[g['pa_num'] == 1]
+        win = w['nom'].iloc[0] if len(w) else None
+        rows.append({'race_id': rid, 'date': int(g['date'].iloc[0]), 'pts': pts,
+                     'niveau': 2 if pts >= 4 else (1 if pts >= 2 else 0), 'meneurs': lead,
+                     'fav_gagne': int(win == oM[0]), 'v9_gagne': int(win == oV[0]), 'tk_gagne': int(win == oT[0]),
+                     'gagnant_top3_marche': int(win in oM[:3]),
+                     'fav_pay_g': float(g.loc[g['nom'] == oM[0], 'pay_g'].iloc[0]),
+                     'fav_pay_p': float(g.loc[g['nom'] == oM[0], 'pay_p'].iloc[0]),
+                     **crit})
+    return pd.DataFrame(rows)
+
+
+def run_lisibilite(storage, d=None):
+    from .experiment import _publish
+    d = valeur_frame(storage) if d is None else d
+    L = lisibilite_scores(d)
+    dates = sorted(L['date'].unique())
+    mid = dates[len(dates) // 2]
+
+    def st(x):
+        if len(x) < 30:
+            return "— | — | — | — | — | —"
+        return (f"{len(x)} | {x['fav_gagne'].mean():.0%} | {x['v9_gagne'].mean():.0%} | {x['tk_gagne'].mean():.0%} | "
+                f"{(x['fav_pay_g'].mean() - 1) * 100:+.1f} € | {(x['fav_pay_p'].mean() - 1) * 100:+.1f} €")
+    head = ("| | Courses | Favori gagne | N°1 v9 gagne | N°1 tracking gagne | Favori : gagnant | Favori : placé |",
+            "|---|---:|---:|---:|---:|---:|---:|")
+    md = ["# Lisibilité des courses : les courses « indécises » le sont-elles vraiment ?", "",
+          f"{len(L)} courses de plat de test (jamais vues par les modèles), du {dates[0]} au {dates[-1]}. "
+          "Mêmes règles que le bandeau du dashboard, avec la cote 30 min avant. Si le bandeau a du sens, "
+          "le favori et les n°1 des modèles gagnent nettement moins souvent dans les courses indécises.", "",
+          "## 1. Par niveau", "", *head]
+    for k, lab in ((0, 'lisible (0-1 point)'), (1, 'ouverte (2-3 points)'), (2, 'indécise (4 points et plus)')):
+        md.append(f"| {lab} | {st(L[L['niveau'] == k])} |")
+    md.append(f"| toutes | {st(L)} |")
+    md += ["", f"Même tableau, en deux périodes (avant / à partir du {mid}) :", "", *head]
+    for k, lab in ((0, 'lisible'), (1, 'ouverte'), (2, 'indécise')):
+        for per, x in (('A', L[L['date'] < mid]), ('B', L[L['date'] >= mid])):
+            md.append(f"| {lab} — {per} | {st(x[x['niveau'] == k])} |")
+    md += ["", "## 2. Chaque critère seul (oui / non)", "", *head]
+    for c, lab in (('favori_faible', 'favori peu marqué'), ('n1_differents', 'n°1 différents'),
+                   ('aucun_unanime', 'aucun cheval unanime'), ('train', 'train : 0 ou 3+ meneurs'),
+                   ('peu_connu', 'peloton peu connu'), ('grand_peloton', '14 partants et plus')):
+        md.append(f"| {lab} : oui | {st(L[L[c] > 0])} |")
+        md.append(f"| {lab} : non | {st(L[L[c] == 0])} |")
+    md += ["", "## 3. Le train : nombre de meneurs habituels dans le peloton", "", *head]
+    for lo, hi, lab in ((0, 0, 'aucun'), (1, 1, 'un'), (2, 2, 'deux'), (3, 99, 'trois et plus')):
+        md.append(f"| {lab} | {st(L[(L['meneurs'] >= lo) & (L['meneurs'] <= hi)])} |")
+    md += ["", "Lecture : le bandeau est utile si « indécise » a un favori qui gagne nettement moins souvent "
+           "que « lisible », sur les deux périodes. Un critère qui ne change rien pourra être retiré.", ""]
+    return _publish(md)

@@ -195,4 +195,10 @@ def run_viabilite(storage):
     from . import profil
     out = run_mouvements(storage)
     d = profil.valeur_frame(storage)      # modèles entraînés une seule fois
-    return "\n\n".join([out, profil.run_valeur(storage, d), profil.run_concordance(storage, d)])
+    return "\n\n".join([out, profil.run_valeur(storage, d), profil.run_concordance(storage, d),
+                         profil.run_lisibilite(storage, d)])
+
+
+def run_lisibilite(storage):
+    from . import profil
+    return profil.run_lisibilite(storage)
