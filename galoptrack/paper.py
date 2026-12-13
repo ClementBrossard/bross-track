@@ -41,22 +41,34 @@ def pronos_key(day):
     return f"pronos/{day}.json"
 
 
+RETRO_DAYS = 183   # pronostics reconstitués montrés dans le dashboard (taille de la page)
+
+
 def attach_archive(storage, races_list, today):
     """Rattache aux courses passées les pronostics gardés le jour même
     (pronos/AAAAMMJJ.json) : probabilités v9 et tracking, indicateurs, cote du
     moment. Ce sont les pronostics d'AVANT la course, pour juger les modèles.
     Retourne le nombre de courses complétées."""
+    from datetime import datetime, timedelta
     days = sorted(k.split('/')[-1][:8] for k in storage.list('pronos/') if k.endswith('.json'))
+    # Jours sans pronostic gardé le jour même : pronostics reconstitués sans
+    # fuite (retro.py), pour les RETRO_DAYS derniers jours seulement
+    since = (datetime.strptime(today, '%Y%m%d') - timedelta(days=RETRO_DAYS)).strftime('%Y%m%d')
+    real = set(days)
+    retro = sorted(k.split('/')[-1][:8] for k in storage.list('pronos_retro/')
+                   if k.endswith('.json') and '/_mois/' not in k)
+    sources = [(d, pronos_key(d), False) for d in days] + \
+              [(d, f"pronos_retro/{d}.json", True) for d in retro if d not in real and d >= since]
     index = {}
     for r in races_list:
         if not r.get('today'):
             index[(str(r['date']), int(r.get('rnum') or 0), int(r['num']))] = r
     n = 0
-    for day in days:
+    for day, key_, is_retro in sources:
         if day >= today:
             continue
         try:
-            pr = json.loads(storage.read_bytes(pronos_key(day)))
+            pr = json.loads(storage.read_bytes(key_))
         except Exception:
             continue
         for key, c in pr.items():
@@ -85,6 +97,8 @@ def attach_archive(storage, races_list, today):
                 hit = True
             if hit:
                 race['prono_archive'] = True
+                if is_retro:
+                    race['prono_retro'] = True
                 n += 1
     return n
 
@@ -110,6 +124,19 @@ def save_pronos(storage, races_list, day):
                                           'kpi': h.get('tk_kpi'), 'cote': h.get('cote')}
                         for i, h in enumerate(hs)}}
     if out:
+        # On complète le fichier du jour au lieu de le remplacer : une régénération
+        # de l'après-midi ne voit plus les courses déjà courues, dont il faut garder
+        # le dernier pronostic d'avant course.
+        from datetime import datetime
+        from . import config
+        stamp = datetime.now(config.TZ).strftime('%H:%M')
+        for v in out.values():
+            v['garde_a'] = stamp
+        if storage.exists(pronos_key(day)):
+            try:
+                out = {**json.loads(storage.read_bytes(pronos_key(day))), **out}
+            except Exception:
+                pass
         storage.write_bytes(pronos_key(day), json.dumps(out, ensure_ascii=False).encode('utf-8'),
                             content_type='application/json')
     return len(out)

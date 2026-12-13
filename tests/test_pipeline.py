@@ -857,3 +857,53 @@ def test_past_races_get_archived_pronos(tmp_path):
     assert races[0]['prono_archive'] and a['model_prob'] == 30.0 and a['tk_prob'] == 25.0
     assert a['tk_kpi'] == {'elo': 1550.0} and a['cote'] == 2.5 and b['model_prob'] == 10.0 and 'tk_prob' not in b
     assert 'prono_archive' not in races[1] and 'model_prob' not in races[2]['horses'][0]
+
+
+def test_retro_pronos_without_leak(tmp_path, raw, monkeypatch):
+    """Pronostics reconstitués : le modèle qui note un mois n'a appris que sur
+    les courses d'avant le 1er de ce mois ; un fichier par jour au format des
+    pronostics, rattaché aux courses passées et marqué « reconstitué »."""
+    from galoptrack import paper, retro
+    from galoptrack.model_store import Calibrator
+    st = LocalStorage(tmp_path)
+    _store_tables(st, raw)
+    seen = []
+
+    class Fake:
+        def predict(self, X):
+            return np.arange(len(X), dtype=float)
+
+    def fake_train(fdf, features=None, **k):
+        seen.append(int(fdf['date'].max()))
+        return Fake(), Calibrator([-1e6, 1e6], [0.01, 0.99]), None, {}
+    monkeypatch.setattr(train, 'train_model', fake_train)
+    monkeypatch.setattr(retro, 'START_MONTH', 202506)
+    retro.run(st, today=20250728)
+    assert seen and seen[0] < 20250701 and seen[-1] < 20250601      # juillet puis juin
+    assert st.exists(retro.month_key(202506)) and st.exists(retro.month_key(202507))
+    days = sorted(k for k in st.list('pronos_retro/') if '/_mois/' not in k)
+    d = json.loads(st.read_bytes(days[0]))
+    race = next(iter(d.values()))
+    assert race['entraine_avant'] in (20250601, 20250701)
+    h = next(iter(race['chevaux'].values()))
+    assert {'prob', 'rang', 'tk', 'tk_rang', 'cote', 'kpi'} <= set(h)
+    races, _, _ = build_races(raw['tracking'], raw['troncons'], raw['chevaux'])
+    n = paper.attach_archive(st, races, '20250728')
+    assert n > 0 and all(r.get('prono_retro') for r in races if r.get('prono_archive'))
+
+
+def test_pronos_saved_cumulatively(tmp_path):
+    """Pronostics du jour : une régénération plus tard dans la journée (courses
+    du matin déjà courues, donc absentes) ne les efface pas ; les courses encore
+    à venir sont mises à jour."""
+    from galoptrack import paper
+    st = LocalStorage(tmp_path)
+
+    def race(num, prob):
+        return {'today': True, 'rnum': 1, 'num': num, 'hippo': 'CHA', 'heure': '13:00',
+                'horses': [{'nom': 'A', 'npart': 1, 'model_prob': prob}, {'nom': 'B', 'npart': 2, 'model_prob': 5.0}]}
+    paper.save_pronos(st, [race(1, 30.0), race(2, 20.0)], '20261213')
+    paper.save_pronos(st, [race(2, 22.0)], '20261213')          # après-midi : C1 déjà courue
+    d = json.loads(st.read_bytes(paper.pronos_key('20261213')))
+    assert set(d) == {'R1C1', 'R1C2'} and 'garde_a' in d['R1C1']
+    assert d['R1C1']['chevaux']['1']['prob'] == 30.0 and d['R1C2']['chevaux']['1']['prob'] == 22.0

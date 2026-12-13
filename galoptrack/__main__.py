@@ -220,6 +220,11 @@ def cmd_experiment_troncons(storage, args):
     print(experiment.run_troncons(storage))
 
 
+def cmd_retro_pronos(storage, args):
+    from . import retro
+    print(retro.run(storage, max_minutes=args.max_minutes))
+
+
 def cmd_train_profil(storage, args):
     from . import profil
     meta = profil.train_and_save(storage)
@@ -457,6 +462,9 @@ def main(argv=None):
         .set_defaults(func=cmd_experiment_top3)
     sub.add_parser('experiment-troncons', help="tronçons : vitesses relatives et scénario de course (n'écrit rien)") \
         .set_defaults(func=cmd_experiment_troncons)
+    s = sub.add_parser('retro-pronos', help="pronostics reconstitués sans fuite des courses passées (mois par mois)")
+    s.add_argument('--max-minutes', type=int, default=300)
+    s.set_defaults(func=cmd_retro_pronos)
     sub.add_parser('train-profil', help="entraîne le modèle tracking (à part, model_profil/ ; la production ne change pas)") \
         .set_defaults(func=cmd_train_profil)
     sub.add_parser('experiment-viabilite', help="viabilité des paris : mouvements de cotes + modèles contre la cote (n'écrit rien)") \

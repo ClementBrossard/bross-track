@@ -3783,8 +3783,10 @@ function liveLinksHtml(r){
    indicateurs), avec la cote finale, les mouvements et l'arrivée (une fois
    /api/cotes chargé pour cette date). */
 function renderPastRecap(r, container){
-  container.innerHTML = `<p class="count" style="margin-top:6px;">Course passée : pronostics <b>gardés le jour même, avant la course</b>
-      (v9 en production ce jour-là ; modèle tracking et indicateurs si disponibles). Cotes : finales ; mouvements : relevés du jour.</p>
+  const src = r.prono_retro
+    ? `pronostics <b>reconstitués sans fuite</b> : v9 et modèle tracking entraînés uniquement sur les courses d'avant le 1er du mois de la course ; cote de 30 min avant le départ`
+    : `pronostics <b>gardés le jour même, avant la course</b> (v9 en production ce jour-là ; modèle tracking et indicateurs si disponibles)`;
+  container.innerHTML = `<p class="count" style="margin-top:6px;">Course passée : ${src}. Cotes affichées : finales ; mouvements : relevés du jour.</p>
     <div id="comparatifSection"></div>`;
   renderComparatif(r, null);
   fetch(`/api/cotes/${r.date}/${r.rnum}/${r.num}`, {credentials:'same-origin'})
