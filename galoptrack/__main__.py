@@ -226,6 +226,11 @@ def cmd_train_profil(storage, args):
     print(json.dumps({k: meta[k] for k in ('trained_at', 'metrics')}, indent=1, default=str))
 
 
+def cmd_experiment_couverture(storage, args):
+    from . import mouvements
+    print(mouvements.run_couverture(storage))
+
+
 def cmd_experiment_lisibilite(storage, args):
     from . import mouvements
     print(mouvements.run_lisibilite(storage))
@@ -464,6 +469,8 @@ def main(argv=None):
         .set_defaults(func=cmd_experiment_troncons)
     sub.add_parser('train-profil', help="entraîne le modèle tracking (à part, model_profil/ ; la production ne change pas)") \
         .set_defaults(func=cmd_train_profil)
+    sub.add_parser('experiment-couverture', help="couverture des relevés de cotes, jour par jour (n'écrit rien)") \
+        .set_defaults(func=cmd_experiment_couverture)
     sub.add_parser('experiment-lisibilite', help="lisibilité des courses : les courses indécises le sont-elles ? (n'écrit rien)") \
         .set_defaults(func=cmd_experiment_lisibilite)
     sub.add_parser('experiment-viabilite', help="viabilité des paris : mouvements de cotes + modèles contre la cote (n'écrit rien)") \

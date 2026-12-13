@@ -202,3 +202,41 @@ def run_viabilite(storage):
 def run_lisibilite(storage):
     from . import profil
     return profil.run_lisibilite(storage)
+
+
+def run_couverture(storage):
+    """Couverture des relevés de cotes : pour chaque course, minutes entre le
+    premier relevé et le départ, et nombre de relevés dans les 30 dernières
+    minutes ; part des courses couvertes au moins 15 min avant, jour par jour."""
+    from .experiment import _publish
+    days = sorted({k.split('/')[-1][:8] for k in storage.list('cotes/live/') if k.endswith('.json.gz')})
+    rows = []
+    for day in days:
+        for key, c in (live.load_day(storage, day).get('courses') or {}).items():
+            rel, dep = c.get('releves') or [], c.get('depart')
+            if not dep:
+                continue
+            before = [ts for ts, _ in rel if ts <= dep + 5 * 60000]
+            first = (dep - before[0]) / 60000 if before else None
+            last30 = sum(1 for ts in before if dep - 30 * 60000 <= ts <= dep + 5 * 60000)
+            gaps = [(b - a) / 60000 for a, b in zip(before, before[1:]) if b >= dep - 60 * 60000]
+            rows.append({'jour': day, 'course': key, 'disc': c.get('disc'), 'premier_min': first,
+                         'n_30min': last30, 'trou_max': max(gaps) if gaps else None, 'n': len(rel)})
+    md = ["# Couverture des relevés de cotes", ""]
+    if not rows:
+        return _publish(md + ["Aucun relevé.", ""])
+    d = pd.DataFrame(rows)
+    ok15 = d['premier_min'].fillna(-1) >= 15
+    md += [f"{len(d)} courses sur {d['jour'].nunique()} jours. Courses avec un relevé au moins 15 min avant le départ : "
+           f"**{ok15.mean():.0%}** ; au moins 5 relevés dans les 30 dernières minutes : {(d['n_30min'] >= 5).mean():.0%}.", "",
+           "| Jour | Courses | Relevé ≥ 15 min avant | Premier relevé médian (min avant) | Relevés médians (30 dern. min) | Plus grand trou (dernière heure, min) |",
+           "|---|---:|---:|---:|---:|---:|"]
+    for day, g in d.groupby('jour'):
+        md.append(f"| {day} | {len(g)} | {(g['premier_min'].fillna(-1) >= 15).mean():.0%} | "
+                  f"{g['premier_min'].median():.0f} | {g['n_30min'].median():.0f} | {g['trou_max'].max():.0f} |")
+    bad = d[~ok15].sort_values(['jour', 'course'])
+    md += ["", f"Courses sans relevé 15 min avant le départ ({len(bad)}) :", "",
+           "| Jour | Course | Discipline | Premier relevé (min avant) | Relevés au total |", "|---|---|---|---:|---:|"]
+    for r in bad.head(60).itertuples():
+        md.append(f"| {r.jour} | {r.course} | {r.disc} | {'—' if pd.isna(r.premier_min) else f'{r.premier_min:.0f}'} | {r.n} |")
+    return _publish(md + [""])
