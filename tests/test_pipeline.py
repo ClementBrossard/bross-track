@@ -890,3 +890,20 @@ def test_retro_pronos_without_leak(tmp_path, raw, monkeypatch):
     races, _, _ = build_races(raw['tracking'], raw['troncons'], raw['chevaux'])
     n = paper.attach_archive(st, races, '20250728')
     assert n > 0 and all(r.get('prono_retro') for r in races if r.get('prono_archive'))
+
+
+def test_pronos_saved_cumulatively(tmp_path):
+    """Pronostics du jour : une régénération plus tard dans la journée (courses
+    du matin déjà courues, donc absentes) ne les efface pas ; les courses encore
+    à venir sont mises à jour."""
+    from galoptrack import paper
+    st = LocalStorage(tmp_path)
+
+    def race(num, prob):
+        return {'today': True, 'rnum': 1, 'num': num, 'hippo': 'CHA', 'heure': '13:00',
+                'horses': [{'nom': 'A', 'npart': 1, 'model_prob': prob}, {'nom': 'B', 'npart': 2, 'model_prob': 5.0}]}
+    paper.save_pronos(st, [race(1, 30.0), race(2, 20.0)], '20261213')
+    paper.save_pronos(st, [race(2, 22.0)], '20261213')          # après-midi : C1 déjà courue
+    d = json.loads(st.read_bytes(paper.pronos_key('20261213')))
+    assert set(d) == {'R1C1', 'R1C2'} and 'garde_a' in d['R1C1']
+    assert d['R1C1']['chevaux']['1']['prob'] == 30.0 and d['R1C2']['chevaux']['1']['prob'] == 22.0

@@ -124,6 +124,19 @@ def save_pronos(storage, races_list, day):
                                           'kpi': h.get('tk_kpi'), 'cote': h.get('cote')}
                         for i, h in enumerate(hs)}}
     if out:
+        # On complète le fichier du jour au lieu de le remplacer : une régénération
+        # de l'après-midi ne voit plus les courses déjà courues, dont il faut garder
+        # le dernier pronostic d'avant course.
+        from datetime import datetime
+        from . import config
+        stamp = datetime.now(config.TZ).strftime('%H:%M')
+        for v in out.values():
+            v['garde_a'] = stamp
+        if storage.exists(pronos_key(day)):
+            try:
+                out = {**json.loads(storage.read_bytes(pronos_key(day))), **out}
+            except Exception:
+                pass
         storage.write_bytes(pronos_key(day), json.dumps(out, ensure_ascii=False).encode('utf-8'),
                             content_type='application/json')
     return len(out)
