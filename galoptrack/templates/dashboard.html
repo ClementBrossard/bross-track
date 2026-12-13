@@ -3680,6 +3680,15 @@ function comparatifHtml(r, live){
   let lastTs = 0;
   if(hist) Object.values(hist).forEach(pts => pts.forEach(([ts]) => { if(ts > lastTs) lastTs = ts; }));
   const anchor = lastTs ? Math.min(Date.now(), lastTs) : Date.now();
+  // relevés trop récents pour couvrir la fenêtre : on dit pourquoi la case est vide
+  const firstTs = h => { const pts = hist && hist[String(h.npart)]; return pts && pts.length ? pts[0][0] : null; };
+  const mvGap = (h, min) => {
+    if(!hist) return '<span title="relevés de cotes non chargés pour cette course" style="color:var(--line);">—</span>';
+    const f = firstTs(h);
+    if(!f) return '<span title="aucun relevé de cote pour ce cheval" style="color:var(--line);">—</span>';
+    const span = Math.round((anchor - f) / 60000);
+    return `<span title="pas de relevé ${min} min avant : le premier relevé de cette course date de ${span} min avant le dernier" style="color:var(--ink-soft);font-size:10px;">— (${span} min)</span>`;
+  };
   const mvLast = (h, min) => {
     const lc = live && live[String(h.npart)], pts = hist && hist[String(h.npart)];
     if(!lc || !pts || !pts.length) return null;
@@ -3713,8 +3722,8 @@ function comparatifHtml(r, live){
       ${hasPlace ? `<td style="padding:5px 6px;text-align:center;font-family:'JetBrains Mono',monospace;font-weight:700;font-size:13px;${place(h) && place(h)<=3 ? 'color:var(--gold);' : 'color:var(--ink-soft);'}">${place(h) ?? '—'}</td>` : ''}
       <td style="padding:5px 6px;white-space:nowrap;">${rk(rM[h.nom],'rang dans le marché (cote '+(live&&live[String(h.npart)]?'live':'du matin')+')')}${rk(rV[h.nom],'rang dans la v9 (production)')}${rk(rT[h.nom],'rang dans le modèle tracking')}</td>
       <td style="padding:5px 6px;text-align:right;font-family:'JetBrains Mono',monospace;font-size:12px;white-space:nowrap;">${cote(h) ? cote(h).toFixed(1) : '—'} ${mvCell(h)}</td>
-      <td style="padding:5px 6px;font-size:11px;white-space:nowrap;">${mvTag(mvLast(h, 15))}</td>
-      <td style="padding:5px 6px;font-size:11px;white-space:nowrap;">${mvTag(mvLast(h, 5))}</td>
+      <td style="padding:5px 6px;font-size:11px;white-space:nowrap;">${(x => x==null ? mvGap(h, 15) : mvTag(x))(mvLast(h, 15))}</td>
+      <td style="padding:5px 6px;font-size:11px;white-space:nowrap;">${(x => x==null ? mvGap(h, 5) : mvTag(x))(mvLast(h, 5))}</td>
       <td style="padding:5px 6px;font-size:11px;color:var(--ink-soft);">${cmpStyle(k.pf_style_mean)}</td>
       ${cells}
     </tr>
