@@ -3588,8 +3588,8 @@ function cmpRanks(hs, key, dir){
 }
 /* Lisibilité de la course (test) : points de risque -> lisible / ouverte /
    indécise. Mêmes règles que l'expérience « lisibilité » (profil.py), validées
-   sur 4 589 courses : le favori gagne 35 % des courses « lisibles » et 18 % des
-   « indécises ». Retirés après vérification (aucun effet ou effet inverse) :
+   sur 4 589 courses : le favori gagne 34 % des courses « lisibles », 26 % des
+   « ouvertes » et 16 % des « indécises ». Retirés après vérification (aucun effet ou effet inverse) :
    « aucun meneur » et « peloton peu connu », gardés comme simples infos. */
 function lisibilite(r, live){
   const hs = r.horses.filter(h => h.model_prob!=null || h.tk_prob!=null);
@@ -3638,7 +3638,7 @@ function lisibiliteHtml(r, live){
   const una = L.unanimes.length ? `Dans le top 3 des trois pronostics : ${L.unanimes.map(h => '<b>' + (h.npart ?? '') + ' ' + esc(h.nom) + '</b>').join(', ')}.` : '';
   return `<div style="margin:30px 0 4px;padding:12px 16px;border-left:5px solid ${col};background:${bg};border-radius:4px;">
       <div style="font-weight:700;font-size:15px;color:${col};">${lab} <span style="font-size:11px;background:var(--gold);color:var(--paper);padding:1px 6px;border-radius:3px;vertical-align:middle;margin-left:6px;">TEST</span>
-        <span style="font-weight:400;font-size:12px;color:var(--ink-soft);margin-left:8px;">points de risque : ${L.score} · sur l'historique, le favori gagne ${['35','29','18'][L.lvl]} % de ces courses</span></div>
+        <span style="font-weight:400;font-size:12px;color:var(--ink-soft);margin-left:8px;">points de risque : ${L.score} · sur l'historique, le favori gagne ${['34','26','16'][L.lvl]} % de ces courses</span></div>
       <ul style="margin:6px 0 0;padding-left:18px;font-size:12.5px;">${L.pts.map(p => `<li>${esc(p[1])}${p[0] > 1 ? ' <b>(+2)</b>' : ''}</li>`).join('') || '<li>pronostics concordants, favori marqué, scénario de course clair</li>'}
         ${L.info.map(t => `<li style="color:var(--ink-soft);">${esc(t)}</li>`).join('')}</ul>
       ${una ? `<div style="font-size:12.5px;margin-top:4px;">${una}</div>` : ''}
@@ -3646,8 +3646,11 @@ function lisibiliteHtml(r, live){
 }
 
 function comparatifHtml(r, live){
-  const hs = r.horses.filter(h => h.tk_kpi);
+  const hs = r.horses.filter(h => h.tk_kpi || h.model_prob!=null);
   if(!hs.length) return '';
+  const res = liveRes[r.id] || {};
+  const place = h => res[String(h.npart)] || (!r.today && h.pa && /^\d+$/.test(h.pa) ? parseInt(h.pa) : null);
+  const hasPlace = hs.some(h => place(h));
   const esc = t => String(t ?? '').replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
   const cote = h => (live && live[String(h.npart)]) || h.cote || null;
   const rankOf = (arr, getter, asc) => {
@@ -3659,6 +3662,7 @@ function comparatifHtml(r, live){
   const n = hs.length;
   const nTop = h => [rM, rV, rT].filter(x => x[h.nom] && x[h.nom] <= 3).length;
   const sorted = [...hs].sort((a,b)=> nTop(b)-nTop(a) || (b.model_prob||0)-(a.model_prob||0));
+  if(hasPlace) sorted.sort((a,b)=> (place(a)||99) - (place(b)||99));
   const leaders = hs.filter(h => (h.tk_kpi||{}).pf_style_mean!=null && h.tk_kpi.pf_style_mean < 0.25).length;
   const rk = (v, title) => `<span title="${title} : ${v ? v+(v===1?'er':'e') : 'inconnu'}" style="display:inline-block;min-width:19px;height:19px;line-height:19px;padding:0 3px;text-align:center;border-radius:10px;font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:700;margin-right:3px;${v && v<=3?'background:var(--green);color:var(--paper);':'background:#ece6d4;color:var(--ink-soft);'}">${v ?? '·'}</span>`;
   const hist = liveHist[r.id] || null;
@@ -3706,6 +3710,7 @@ function comparatifHtml(r, live){
     return `<tr class="cmp-row" data-cmp="${i}" style="cursor:pointer;border-bottom:1px solid var(--line);">
       <td style="padding:5px 6px;font-family:'JetBrains Mono',monospace;font-weight:700;color:var(--ink-soft);">${h.npart ?? '—'}</td>
       <td style="padding:5px 6px;font-weight:600;font-size:12.5px;white-space:nowrap;">${esc(h.nom)}</td>
+      ${hasPlace ? `<td style="padding:5px 6px;text-align:center;font-family:'JetBrains Mono',monospace;font-weight:700;font-size:13px;${place(h) && place(h)<=3 ? 'color:var(--gold);' : 'color:var(--ink-soft);'}">${place(h) ?? '—'}</td>` : ''}
       <td style="padding:5px 6px;white-space:nowrap;">${rk(rM[h.nom],'rang dans le marché (cote '+(live&&live[String(h.npart)]?'live':'du matin')+')')}${rk(rV[h.nom],'rang dans la v9 (production)')}${rk(rT[h.nom],'rang dans le modèle tracking')}</td>
       <td style="padding:5px 6px;text-align:right;font-family:'JetBrains Mono',monospace;font-size:12px;white-space:nowrap;">${cote(h) ? cote(h).toFixed(1) : '—'} ${mvCell(h)}</td>
       <td style="padding:5px 6px;font-size:11px;white-space:nowrap;">${mvTag(mvLast(h, 15))}</td>
@@ -3713,7 +3718,7 @@ function comparatifHtml(r, live){
       <td style="padding:5px 6px;font-size:11px;color:var(--ink-soft);">${cmpStyle(k.pf_style_mean)}</td>
       ${cells}
     </tr>
-    <tr class="cmp-detail" id="cmpDetail-${i}" style="display:none;"><td colspan="${7 + CMP_KPIS.length}" style="padding:10px 14px;background:#f3eee1;">${cmpDetailHtml(h, ranks, n, rM, rV, rT, leaders, esc)}</td></tr>`;
+    <tr class="cmp-detail" id="cmpDetail-${i}" style="display:none;"><td colspan="${7 + (hasPlace ? 1 : 0) + CMP_KPIS.length}" style="padding:10px 14px;background:#f3eee1;">${cmpDetailHtml(h, ranks, n, rM, rV, rT, leaders, esc)}</td></tr>`;
   }).join('');
   return lisibiliteHtml(r, live) + `<div style="font-family:'Barlow Condensed',sans-serif;font-size:16px;font-weight:700;color:var(--green);margin:18px 0 6px;text-transform:uppercase;letter-spacing:.3px;">
       Comparatif du peloton <span style="font-size:11px;background:var(--gold);color:var(--paper);padding:2px 6px;border-radius:3px;vertical-align:middle;">TEST</span></div>
@@ -3726,6 +3731,7 @@ function comparatifHtml(r, live){
       <thead><tr style="background:var(--green);text-align:left;">
         <th style="padding:6px;font-size:11px;color:var(--paper);vertical-align:bottom;">N°</th>
         <th style="padding:6px;font-size:11px;color:var(--paper);vertical-align:bottom;">Cheval</th>
+        ${hasPlace ? '<th style="padding:6px;font-size:11px;color:var(--paper);vertical-align:bottom;text-align:center;">Arrivée</th>' : ''}
         <th style="padding:6px;font-size:11px;color:var(--paper);vertical-align:bottom;">Rangs<div style="font-size:9.5px;font-weight:400;opacity:.85;">marché · v9 · tracking</div></th>
         <th style="padding:6px;font-size:11px;color:var(--paper);vertical-align:bottom;text-align:right;">Cote<div style="font-size:9.5px;font-weight:400;opacity:.85;">vs matin</div></th>
         <th style="padding:6px;font-size:11px;color:var(--paper);vertical-align:bottom;">15 min</th>
@@ -3773,6 +3779,30 @@ function liveLinksHtml(r){
     </div>`;
 }
 
+/* Course passée : récap des pronostics gardés avant la course (v9, tracking,
+   indicateurs), avec la cote finale, les mouvements et l'arrivée (une fois
+   /api/cotes chargé pour cette date). */
+function renderPastRecap(r, container){
+  container.innerHTML = `<p class="count" style="margin-top:6px;">Course passée : pronostics <b>gardés le jour même, avant la course</b>
+      (v9 en production ce jour-là ; modèle tracking et indicateurs si disponibles). Cotes : finales ; mouvements : relevés du jour.</p>
+    <div id="comparatifSection"></div>`;
+  renderComparatif(r, null);
+  fetch(`/api/cotes/${r.date}/${r.rnum}/${r.num}`, {credentials:'same-origin'})
+    .then(res => res.ok ? res.json() : Promise.reject(res.status))
+    .then(data => {
+      if(state.currentRaceId !== r.id) return;
+      const live = {};
+      (data.partants || []).forEach(p => { if(p.cote && !p.non_partant) live[String(p.num)] = p.cote; });
+      if(Object.keys(live).length) liveCotes[r.id] = live;
+      if(data.historique) liveHist[r.id] = data.historique;
+      const places = {};
+      (data.partants || []).forEach(p => { if(p.place) places[String(p.num)] = p.place; });
+      if(Object.keys(places).length) liveRes[r.id] = places;
+      renderComparatif(r, liveCotes[r.id] || null);
+    })
+    .catch(() => {});
+}
+
 function renderComparatif(r, live){
   const el = document.getElementById('comparatifSection');
   if(!el) return;
@@ -3797,8 +3827,12 @@ function renderModele(){
   const container = document.getElementById('modeleContainer');
   if(!container) return;
 
+  if(r && !r.today && r.prono_archive && !isObst(r)){
+    renderPastRecap(r, container);
+    return;
+  }
   if(!r || !r.today){
-    container.innerHTML = '<div class="empty">Le modèle prédictif ne tourne que sur les courses du jour (non encore courues). Choisis une course depuis l\'onglet "Aujourd\'hui".</div>';
+    container.innerHTML = '<div class="empty">Pas de pronostic gardé pour cette course : les pronostics d\'avant course sont archivés chaque jour depuis le 01/11/2026 (modèle tracking depuis le 12/12/2026). Pour les courses du jour, choisis une course depuis l\'onglet "Aujourd\'hui".</div>';
     return;
   }
 
@@ -3838,6 +3872,8 @@ function renderModele(){
   }).join('');
 
   container.innerHTML = `
+    <div id="comparatifSection"></div>
+    <div id="liveOdds" style="margin:26px 0;"></div>
     <p class="count">Probabilités calibrées du modèle vs probabilité implicite du marché (1/cote). Poids : le modèle ne l'utilise pas ; écart avec la dernière course (même discipline) et avec la moyenne du champ, décharge du jockey. Sur l'historique, un cheval allégé ou plus léger que le champ gagne en moyenne moins souvent : le poids suit le handicap, donc la forme et la classe. Peloton déjà dépassé : part des rivaux du jour moins bien notés que les chevaux qu'il a battus ces 3 derniers mois, avec ses meilleures victimes (80-100 % : 14,9 % de victoires sur l'historique, contre 7,9 % sous 20 %).</p>
     <table style="width:100%;border-collapse:collapse;background:var(--paper);border:1px solid var(--line);border-radius:6px;overflow:hidden;margin-bottom:26px;">
       <thead>
@@ -3860,7 +3896,6 @@ function renderModele(){
     </div>
     <div id="shapDetail">${shapPanels}</div>
     <div id="trackingSection"></div>
-    <div id="comparatifSection"></div>
     ${liveLinksHtml(r)}
   `;
   renderTrackingSection(r, liveCotes[r.id]);
@@ -3877,7 +3912,6 @@ function renderModele(){
   container.querySelectorAll('[data-toggle-shap]').forEach(el=>{
     el.addEventListener('click', ()=> toggleShapPanel(parseInt(el.dataset.toggleShap,10)));
   });
-  container.insertAdjacentHTML('afterbegin', '<div id="liveOdds" style="margin-bottom:26px;"></div>');
   startLiveOdds(r);
 }
 
@@ -3889,7 +3923,8 @@ function renderModele(){
 
 let liveOddsTimer = null;
 const liveCotes = {};
-const liveHist = {};    // id de course -> {n°: [[horodatage ms, cote], ...]} (relevés du jour)   // id de course -> {n°: cote du moment}
+const liveHist = {};
+const liveRes = {};     // id de course -> {n°: place à l'arrivée} (course courue)    // id de course -> {n°: [[horodatage ms, cote], ...]} (relevés du jour)   // id de course -> {n°: cote du moment}
 
 function bindModelRows(el, r){
   el.querySelectorAll('.modele-row').forEach(row=>{
@@ -3904,6 +3939,9 @@ function applyLiveToModel(r, data){
   if(!Object.keys(live).length) return;
   liveCotes[r.id] = live;
   if(data.historique) liveHist[r.id] = data.historique;
+  const places = {};
+  (data.partants || []).forEach(p => { if(p.place) places[String(p.num)] = p.place; });
+  if(Object.keys(places).length) liveRes[r.id] = places;
   const tb = document.getElementById('modelTbody');
   if(!tb) return;
   const horses = r.horses.filter(h => h.model_prob !== undefined && h.model_prob !== null)

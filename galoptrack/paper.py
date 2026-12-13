@@ -41,6 +41,54 @@ def pronos_key(day):
     return f"pronos/{day}.json"
 
 
+def attach_archive(storage, races_list, today):
+    """Rattache aux courses passées les pronostics gardés le jour même
+    (pronos/AAAAMMJJ.json) : probabilités v9 et tracking, indicateurs, cote du
+    moment. Ce sont les pronostics d'AVANT la course, pour juger les modèles.
+    Retourne le nombre de courses complétées."""
+    days = sorted(k.split('/')[-1][:8] for k in storage.list('pronos/') if k.endswith('.json'))
+    index = {}
+    for r in races_list:
+        if not r.get('today'):
+            index[(str(r['date']), int(r.get('rnum') or 0), int(r['num']))] = r
+    n = 0
+    for day in days:
+        if day >= today:
+            continue
+        try:
+            pr = json.loads(storage.read_bytes(pronos_key(day)))
+        except Exception:
+            continue
+        for key, c in pr.items():
+            try:
+                rnum, num = (int(x) for x in key[1:].split('C'))
+            except ValueError:
+                continue
+            race = index.get((day, rnum, num))
+            if race is None:
+                continue
+            by_num = {str(h.get('npart')): h for h in race['horses']}
+            hit = False
+            for npart, ch in (c.get('chevaux') or {}).items():
+                h = by_num.get(npart)
+                if h is None:
+                    continue
+                h['model_prob'] = ch.get('prob')
+                if ch.get('tk') is not None:
+                    h['tk_prob'] = ch['tk']
+                if ch.get('tk_rang') is not None:
+                    h['tk_rank'] = ch['tk_rang']
+                if ch.get('kpi'):
+                    h['tk_kpi'] = ch['kpi']
+                if ch.get('cote') is not None and h.get('cote') is None:
+                    h['cote'] = ch['cote']
+                hit = True
+            if hit:
+                race['prono_archive'] = True
+                n += 1
+    return n
+
+
 def paper_key(day):
     return f"paper/{day}.json"
 
@@ -58,7 +106,8 @@ def save_pronos(storage, races_list, day):
         out[f"R{r['rnum']}C{r['num']}"] = {
             'hippo': r['hippo'], 'heure': r.get('heure'),
             'chevaux': {str(h['npart']): {'nom': h['nom'], 'prob': h['model_prob'], 'rang': i + 1,
-                                          'tk': h.get('tk_prob')}
+                                          'tk': h.get('tk_prob'), 'tk_rang': h.get('tk_rank'),
+                                          'kpi': h.get('tk_kpi'), 'cote': h.get('cote')}
                         for i, h in enumerate(hs)}}
     if out:
         storage.write_bytes(pronos_key(day), json.dumps(out, ensure_ascii=False).encode('utf-8'),
