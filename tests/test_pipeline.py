@@ -837,3 +837,23 @@ def test_profil_features_have_french_labels():
     """Chaque variable du modèle tracking a un libellé lisible dans le dashboard."""
     from galoptrack import profil
     assert [f for f in profil.PROFIL_FEATURES if f not in profil.LABEL_FR_TK] == []
+
+
+def test_past_races_get_archived_pronos(tmp_path):
+    """Courses passées : les pronostics gardés le jour même (avant la course)
+    sont rattachés pour le récap des modèles ; rien pour le jour même."""
+    from galoptrack import paper
+    st = LocalStorage(tmp_path)
+    st.write_bytes(paper.pronos_key('20261210'), json.dumps({'R1C2': {'hippo': 'CHA', 'chevaux': {
+        '1': {'nom': 'A', 'prob': 30.0, 'rang': 1, 'tk': 25.0, 'tk_rang': 1, 'kpi': {'elo': 1550.0}, 'cote': 2.5},
+        '2': {'nom': 'B', 'prob': 10.0, 'rang': 2}}}}).encode())
+    st.write_bytes(paper.pronos_key('20261213'), json.dumps({'R1C2': {'hippo': 'CHA', 'chevaux': {
+        '1': {'nom': 'A', 'prob': 30.0, 'rang': 1}}}}).encode())
+    races = [{'id': 'p', 'date': 20261210, 'rnum': 1, 'num': 2, 'horses': [{'nom': 'A', 'npart': 1}, {'nom': 'B', 'npart': 2}]},
+             {'id': 'q', 'date': 20261211, 'rnum': 1, 'num': 2, 'horses': [{'nom': 'C', 'npart': 1}]},
+             {'id': 't', 'date': 20261213, 'rnum': 1, 'num': 2, 'today': True, 'horses': [{'nom': 'A', 'npart': 1}]}]
+    assert paper.attach_archive(st, races, '20261213') == 1
+    a, b = races[0]['horses']
+    assert races[0]['prono_archive'] and a['model_prob'] == 30.0 and a['tk_prob'] == 25.0
+    assert a['tk_kpi'] == {'elo': 1550.0} and a['cote'] == 2.5 and b['model_prob'] == 10.0 and 'tk_prob' not in b
+    assert 'prono_archive' not in races[1] and 'model_prob' not in races[2]['horses'][0]

@@ -633,6 +633,11 @@ def build(storage, day=None, with_today=True):
         except Exception:
             log.exception("Pronostics du jour non sauvegardés (dashboard non affecté)")
 
+    try:   # courses passées : pronostics d'avant course gardés chaque jour (récap des modèles)
+        stats['courses_pronos_archives'] = paper.attach_archive(storage, races_list, config.yyyymmdd(day))
+    except Exception:
+        log.exception("Pronostics archivés non rattachés (dashboard non affecté)")
+
     output = {'labels': labels_array, 'races': races_list}
     if tk_meta:
         m = tk_meta.get('metrics', {})
