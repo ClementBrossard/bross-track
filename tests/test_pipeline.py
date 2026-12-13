@@ -907,3 +907,19 @@ def test_pronos_saved_cumulatively(tmp_path):
     d = json.loads(st.read_bytes(paper.pronos_key('20261213')))
     assert set(d) == {'R1C1', 'R1C2'} and 'garde_a' in d['R1C1']
     assert d['R1C1']['chevaux']['1']['prob'] == 30.0 and d['R1C2']['chevaux']['1']['prob'] == 22.0
+
+
+def test_archive_completed_by_retro(tmp_path):
+    """Un pronostic gardé le jour même reste prioritaire ; les champs qui lui
+    manquent (indicateurs) viennent de la reconstitution sans fuite."""
+    from galoptrack import paper
+    st = LocalStorage(tmp_path)
+    st.write_bytes(paper.pronos_key('20261212'), json.dumps({'R1C2': {'chevaux': {
+        '1': {'nom': 'A', 'prob': 30.0, 'rang': 1, 'tk': 25.0}}}}).encode())
+    st.write_bytes('pronos_retro/20261212.json', json.dumps({'R1C2': {'chevaux': {
+        '1': {'nom': 'A', 'prob': 99.0, 'rang': 1, 'tk': 99.0, 'tk_rang': 1, 'kpi': {'elo': 1500.0}}}}}).encode())
+    races = [{'id': 'p', 'date': 20261212, 'rnum': 1, 'num': 2, 'horses': [{'nom': 'A', 'npart': 1}]}]
+    assert paper.attach_archive(st, races, '20261213') == 1
+    h = races[0]['horses'][0]
+    assert h['model_prob'] == 30.0 and h['tk_prob'] == 25.0 and h['tk_kpi'] == {'elo': 1500.0} and h['tk_rank'] == 1
+    assert races[0]['prono_complete_retro'] and not races[0].get('prono_retro')

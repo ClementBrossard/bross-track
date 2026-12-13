@@ -1,5 +1,5 @@
 {
-  "id": "2026-12-13-dashboard-recap-courses",
-  "description": "Aucune opération sur les modèles ni sur les tables : régénère le dashboard pour afficher le récap des modèles en haut des courses du jour et sur les courses passées.",
+  "id": "2026-12-13-dashboard-indicateurs-completes",
+  "description": "Aucune opération sur les modèles ni sur les tables : régénère le dashboard pour compléter les indicateurs du comparatif des courses passées.",
   "etapes": []
 }

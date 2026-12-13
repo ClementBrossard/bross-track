@@ -57,8 +57,11 @@ def attach_archive(storage, races_list, today):
     real = set(days)
     retro = sorted(k.split('/')[-1][:8] for k in storage.list('pronos_retro/')
                    if k.endswith('.json') and '/_mois/' not in k)
+    # Les pronostics gardés le jour même passent d'abord ; les reconstitués
+    # complètent ensuite les champs qui leur manquent (ex. indicateurs, gardés
+    # seulement depuis le 13/12/2026) ou les jours sans pronostic gardé.
     sources = [(d, pronos_key(d), False) for d in days] + \
-              [(d, f"pronos_retro/{d}.json", True) for d in retro if d not in real and d >= since]
+              [(d, f"pronos_retro/{d}.json", True) for d in retro if d >= since]
     index = {}
     for r in races_list:
         if not r.get('today'):
@@ -80,26 +83,24 @@ def attach_archive(storage, races_list, today):
             if race is None:
                 continue
             by_num = {str(h.get('npart')): h for h in race['horses']}
+            had_real = race.get('prono_archive') and not race.get('prono_retro')
             hit = False
             for npart, ch in (c.get('chevaux') or {}).items():
                 h = by_num.get(npart)
                 if h is None:
                     continue
-                h['model_prob'] = ch.get('prob')
-                if ch.get('tk') is not None:
-                    h['tk_prob'] = ch['tk']
-                if ch.get('tk_rang') is not None:
-                    h['tk_rank'] = ch['tk_rang']
-                if ch.get('kpi'):
-                    h['tk_kpi'] = ch['kpi']
-                if ch.get('cote') is not None and h.get('cote') is None:
-                    h['cote'] = ch['cote']
+                for src, dst in (('prob', 'model_prob'), ('tk', 'tk_prob'), ('tk_rang', 'tk_rank'), ('kpi', 'tk_kpi'),
+                                 ('cote', 'cote')):
+                    if ch.get(src) not in (None, {}) and h.get(dst) is None:
+                        h[dst] = ch[src]
                 hit = True
-            if hit:
+            if hit and not race.get('prono_archive'):
                 race['prono_archive'] = True
                 if is_retro:
                     race['prono_retro'] = True
                 n += 1
+            elif hit and had_real and is_retro:
+                race['prono_complete_retro'] = True
     return n
 
 

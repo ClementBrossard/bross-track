@@ -3785,7 +3785,8 @@ function liveLinksHtml(r){
 function renderPastRecap(r, container){
   const src = r.prono_retro
     ? `pronostics <b>reconstitués sans fuite</b> : v9 et modèle tracking entraînés uniquement sur les courses d'avant le 1er du mois de la course ; cote de 30 min avant le départ`
-    : `pronostics <b>gardés le jour même, avant la course</b> (v9 en production ce jour-là ; modèle tracking et indicateurs si disponibles)`;
+    : `pronostics <b>gardés le jour même, avant la course</b> (v9 en production ce jour-là ; modèle tracking si disponible)`
+      + (r.prono_complete_retro ? ` ; indicateurs du comparatif complétés par la reconstitution sans fuite` : '');
   container.innerHTML = `<p class="count" style="margin-top:6px;">Course passée : ${src}. Cotes affichées : finales ; mouvements : relevés du jour.</p>
     <div id="comparatifSection"></div>`;
   renderComparatif(r, null);
