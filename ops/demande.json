@@ -1,5 +1,5 @@
 {
-  "id": "2026-12-13-dashboard-indicateurs-completes",
-  "description": "Aucune opération sur les modèles ni sur les tables : régénère le dashboard pour compléter les indicateurs du comparatif des courses passées.",
+  "id": "2026-12-13-dashboard-cases-vides-expliquees",
+  "description": "Aucune opération sur les modèles ni sur les tables : régénère le dashboard pour que les cases de mouvement vides expliquent pourquoi.",
   "etapes": []
 }
