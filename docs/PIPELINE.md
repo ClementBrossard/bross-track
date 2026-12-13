@@ -165,3 +165,14 @@ Suivi « pour de faux » (onglet Suivi stratégies) : R1, R2 et, depuis le
 12/12/2026, **R3** (cote 30 min entre 5 et 10, marché + modèle tracking ×
 cote ≥ 1,1). Les pronostics du jour gardent pour cela la probabilité du
 modèle tracking. Bilan complet : expérience `viabilite`.
+
+### Récap des modèles sur les courses passées
+
+Sous-onglet Modèle d'une course passée : les pronostics **gardés le jour même**
+(`pronos/`, depuis le 01/11/2026) ou, à défaut, les pronostics **reconstitués
+sans fuite** (`pronos_retro/`, workflow « Pipeline — pronostics reconstitués »,
+`python -m galoptrack retro-pronos`) : pour chaque mois depuis janvier 2025,
+v9 et modèle tracking entraînés uniquement sur les courses d'avant le 1er du
+mois, cote de 30 min avant le départ. Le dashboard montre les 6 derniers mois
+de pronostics reconstitués ; tout l'historique reste dans `pronos_retro/`.
+Le workflow tourne à la fusion de retro.py et le 2 de chaque mois.
